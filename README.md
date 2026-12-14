@@ -62,7 +62,7 @@ less install.sh
 bash install.sh
 ```
 
-The script downloads the latest `.pkg` and `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=1.3.0`, or pin a hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a published release it builds from source at the release tag (needs Xcode Command Line Tools).
+The script downloads the latest `.pkg` and `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=2.0.0`, or pin a hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a published release it builds from source at the release tag (needs Xcode Command Line Tools).
 
 ---
 

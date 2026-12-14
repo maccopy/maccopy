@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [2.0.0] - 2026-12-14
 
-- With more than one display, the history window opens on the screen that has the pointer, under the menu bar icon or at the top of that screen, instead of drifting to a screen edge when the menu bar is hidden or on another display.
+Security and privacy pass, signed updates through Sparkle, a redesigned app and a new website. This is a major release: several appearance settings were removed and preferences are migrated on first launch.
+
+### Upgrading from 1.2.0
+
+- Installed with the DMG, the `.pkg` or `install.sh`: the app belongs to the system, so the 1.2.0 updater cannot replace it. Quit Maccopy, download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
+- Installed by copying `Maccopy.app` yourself: the 1.2.0 updater installs 2.0.0 on its next check.
+- The build is ad-hoc signed, so macOS may ask for the Accessibility and Input Monitoring permissions again.
 
 ### Security
 
@@ -30,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Check for Updates…" in the status menu and Preferences.
 - Copied images keep their original format and resolution; pasting returns the original, while the list uses a 500 px thumbnail.
 - The iCloud sync toggle warns that history is stored unencrypted in iCloud Drive and asks for confirmation.
+- New website with an updated install guide.
 
 ### Changed
 
@@ -51,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With more than one display, the history window opens on the screen that has the pointer, under the menu bar icon or at the top of that screen, instead of drifting to a screen edge when the menu bar is hidden or on another display.
 - A history.json that cannot be decoded is backed up with a timestamp instead of being overwritten; if the backup fails, the app stops saving for that session.
 - Image write failures are reported instead of silently dropping the item.
 - Orphaned image files are removed on launch and when items are deleted, trimmed or cleared.
