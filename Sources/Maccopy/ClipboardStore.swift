@@ -37,7 +37,7 @@ final class ClipboardStore: ObservableObject {
         entries = ClipboardHistory.removingUnpinnedTextDuplicates(of: content, from: entries)
         let entry = ClipboardEntry.makeText(content)
         insert(entry)
-        if entry.isURL {
+        if entry.isURL && PreferencesManager.shared.linkPreviewsEnabled {
             fetchLinkPreview(for: entry.id, urlString: content)
         }
     }
