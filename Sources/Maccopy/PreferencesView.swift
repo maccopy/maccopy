@@ -232,8 +232,7 @@ struct PreferencesView: View {
             // MARK: General
             Section {
                 Toggle("Launch at login", isOn: $prefs.launchAtLogin)
-                Toggle("Sync text history to iCloud Drive", isOn: $prefs.iCloudSyncEnabled)
-                    .help("Writes to ~/iCloud Drive/Maccopy/history.json")
+                ICloudSyncToggle(prefs: prefs)
             } header: {
                 Text("General")
             }

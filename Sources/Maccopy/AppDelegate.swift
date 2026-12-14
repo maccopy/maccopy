@@ -248,5 +248,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         monitor.stop()
         hotkey.unregister()
+        ClipboardStore.shared.flushPendingWrites()
     }
 }
