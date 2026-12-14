@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import MaccopyCore
 import os
@@ -36,14 +37,10 @@ final class ClipboardStore: ObservableObject {
     private let storageURL: URL
     private let imagesDir: URL
     private let iCloudStorageURL: URL
-    private let writer = DebouncedFileWriter(
-        delay: .milliseconds(500),
-        onError: { url, error in
-            ClipboardStore.logger.error(
-                "Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
-        }
-    )
+    private let writeGate = WriteGate()
+    private let writer: DebouncedFileWriter
+    private var iCloudPreferenceObserver: AnyCancellable?
+    private var backupProtectedImageFileNames: Set<String> = []
     private var writeGeneration: UInt64 = 0
     private var pendingLinkPreviewIDs: Set<UUID> = []
     private var localWritesAllowed = true
@@ -60,8 +57,37 @@ final class ClipboardStore: ObservableObject {
         iCloudStorageURL = iCloudSyncDirectory.appendingPathComponent("history.json")
         storageURL = supportDirectory.appendingPathComponent("history.json")
         imagesDir = supportDirectory.appendingPathComponent("images", isDirectory: true)
+        writer = DebouncedFileWriter(
+            delay: .milliseconds(500),
+            onError: { url, error in
+                ClipboardStore.logger.error(
+                    "Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            },
+            gate: writeGate
+        )
         prepareDirectories()
         load()
+        iCloudPreferenceObserver = preferences.$iCloudSyncEnabled
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                guard !enabled else { return }
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { self?.revokePendingICloudWrites() }
+                } else {
+                    Task { @MainActor in self?.revokePendingICloudWrites() }
+                }
+            }
+    }
+
+    private var trustedStorageRoot: URL { supportDirectory.deletingLastPathComponent() }
+
+    private func revokePendingICloudWrites() {
+        let through = nextWriteGeneration()
+        let url = iCloudStorageURL
+        writeGate.revoke(url, through: through)
+        let writer = writer
+        Task { await writer.revoke(url, through: through) }
     }
 
     // MARK: - Add
@@ -312,6 +338,8 @@ final class ClipboardStore: ObservableObject {
         }
         if let data = iCloudSnapshot() {
             snapshots.append((data, iCloudStorageURL, nextWriteGeneration()))
+        } else if !preferences.iCloudSyncEnabled {
+            revokePendingICloudWrites()
         }
         let writer = writer
         let finished = DispatchSemaphore(value: 0)
@@ -326,12 +354,20 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func load() {
-        let result = HistoryFile.load(from: storageURL)
+        let startup = HistoryStartup.run(
+            historyURL: storageURL, imagesDirectory: imagesDir, trustedRoot: trustedStorageRoot)
+        let result = startup.loadResult
         entries = result.entries
         localWritesAllowed = result.allowsOverwrite
+        backupProtectedImageFileNames = startup.protectedImageFileNames
+        if let cleanupError = startup.cleanupError {
+            Self.logger.error("Failed to clean orphaned images: \(cleanupError.localizedDescription, privacy: .public)")
+        } else if !startup.removedOrphans.isEmpty {
+            Self.logger.info("Removed \(startup.removedOrphans.count) orphaned image files")
+        }
         switch result {
         case .missing, .loaded:
-            removeOrphanedImageFiles()
+            break
         case .corrupt(let backup, let decodeError):
             Self.logger.error(
                 "history.json could not be decoded (\(decodeError.localizedDescription, privacy: .public)); backed up to \(backup.lastPathComponent, privacy: .public)"
@@ -357,27 +393,13 @@ final class ClipboardStore: ObservableObject {
     // MARK: - Helpers
 
     private func removeUnreferencedImageFiles(of removed: [ClipboardEntry]) {
-        for fileName in ImageStorage.unreferencedFileNames(of: removed, remaining: entries) {
-            do {
-                try FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fileName))
-            } catch CocoaError.fileNoSuchFile {
-                continue
-            } catch {
-                Self.logger.error(
-                    "Failed to remove image file \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)"
-                )
-            }
-        }
-    }
-
-    private func removeOrphanedImageFiles() {
+        let names = ImageStorage.unreferencedFileNames(of: removed, remaining: entries)
+            .filter { !backupProtectedImageFileNames.contains($0) }
+        guard !names.isEmpty else { return }
         do {
-            let removed = try ImageStorage.removeOrphanedFiles(in: imagesDir, keeping: entries)
-            if !removed.isEmpty {
-                Self.logger.info("Removed \(removed.count) orphaned image files")
-            }
+            try ImageStorage.removeFiles(named: names, in: imagesDir, under: trustedStorageRoot)
         } catch {
-            Self.logger.error("Failed to clean orphaned images: \(error.localizedDescription, privacy: .public)")
+            Self.logger.error("Failed to remove image files: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

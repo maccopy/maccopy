@@ -5,6 +5,7 @@ public final class HistoryFilterCache {
 
     private let matches: Matcher
     private var cachedRevision: Int?
+    private var cachedSorted: [ClipboardEntry] = []
     private var cachedQuery = ""
     private var cachedResult: [ClipboardEntry] = []
 
@@ -16,16 +17,15 @@ public final class HistoryFilterCache {
     }
 
     public func filtered(_ entries: [ClipboardEntry], revision: Int, query: String) -> [ClipboardEntry] {
-        if cachedRevision == revision {
-            if query == cachedQuery { return cachedResult }
-            if !cachedQuery.isEmpty, query.hasPrefix(cachedQuery) {
-                return store(applying(query, to: cachedResult), revision: revision, query: query)
-            }
+        if cachedRevision == revision, query == cachedQuery { return cachedResult }
+        if cachedRevision != revision {
+            fullRebuilds += 1
+            cachedSorted = ClipboardHistory.pinnedFirst(entries)
+            cachedRevision = revision
         }
-        fullRebuilds += 1
-        let sorted = ClipboardHistory.pinnedFirst(entries)
-        let result = query.isEmpty ? sorted : applying(query, to: sorted)
-        return store(result, revision: revision, query: query)
+        cachedQuery = query
+        cachedResult = query.isEmpty ? cachedSorted : applying(query, to: cachedSorted)
+        return cachedResult
     }
 
     public func invalidate() {
@@ -37,12 +37,5 @@ public final class HistoryFilterCache {
             matchEvaluations += 1
             return matches(entry, query)
         }
-    }
-
-    private func store(_ result: [ClipboardEntry], revision: Int, query: String) -> [ClipboardEntry] {
-        cachedRevision = revision
-        cachedQuery = query
-        cachedResult = result
-        return result
     }
 }
