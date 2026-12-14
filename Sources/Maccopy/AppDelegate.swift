@@ -1,4 +1,5 @@
 import AppKit
+import MaccopyCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -44,18 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         PreferencesManager.shared.applyAppearance()
 
-        if let data = UserDefaults.standard.data(forKey: "pendingChangelog"),
-            let release = try? JSONDecoder().decode(GitHubRelease.self, from: data)
-        {
-            UserDefaults.standard.removeObject(forKey: "pendingChangelog")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                ChangelogWindowController.show(release: release)
-            }
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            UpdateChecker.shared.checkOnLaunch()
-        }
+        UserDefaults.standard.removeObject(forKey: "pendingChangelog")
+        SoftwareUpdater.shared.start()
     }
 
     // MARK: - Status Bar
@@ -144,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showContextMenu(_ button: NSStatusBarButton) {
         let menu = NSMenu()
+        menu.autoenablesItems = false
 
         let hotDisplay = PreferencesManager.shared.hotkey.displayString
         let open = NSMenuItem(title: "Open History  (\(hotDisplay))", action: #selector(togglePopover), keyEquivalent: "")
@@ -159,6 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wizardItem = NSMenuItem(title: "Setup Wizard…", action: #selector(openWizardAction), keyEquivalent: "")
         wizardItem.target = self
         menu.addItem(wizardItem)
+
+        let updatesItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdatesAction), keyEquivalent: "")
+        updatesItem.target = self
+        updatesItem.isEnabled = SoftwareUpdater.shared.canCheckForUpdates
+        updatesItem.toolTip = SoftwareUpdater.shared.unavailableMessage
+        menu.addItem(updatesItem)
         menu.addItem(.separator())
 
         let clear = NSMenuItem(title: "Clear History", action: #selector(clearHistoryAction), keyEquivalent: "")
@@ -197,6 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SetupWizardWindowController.show()
     }
 
+    @objc private func checkForUpdatesAction() {
+        popover.close()
+        SoftwareUpdater.shared.checkForUpdates()
+    }
+
     @objc private func clearHistoryAction() {
         ClipboardStore.shared.clear()
     }
@@ -208,8 +211,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 let pb = NSPasteboard.general
                 pb.clearContents()
-                if let image = await ClipboardStore.shared.loadImage(for: entry) {
-                    pb.writeObjects([image])
+                if let image = await ClipboardStore.shared.loadPasteImage(for: entry) {
+                    let item = NSPasteboardItem()
+                    item.setData(image.data, forType: image.type)
+                    if image.type != .tiff, let tiff = NSImage(data: image.data)?.tiffRepresentation {
+                        item.setData(tiff, forType: .tiff)
+                    }
+                    pb.writeObjects([item])
                 }
                 await MainActor.run { triggerPaste() }
             }
@@ -247,5 +255,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         monitor.stop()
         hotkey.unregister()
+        ClipboardStore.shared.flushPendingWrites()
     }
 }

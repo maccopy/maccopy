@@ -1,14 +1,11 @@
 import AppKit
 import Foundation
-
-struct LinkPreview: Codable, Equatable {
-    var title: String?
-    var domain: String
-    var faviconURL: String?
-}
+import MaccopyCore
 
 actor LinkPreviewFetcher {
     static let shared = LinkPreviewFetcher()
+
+    private static let htmlMimeTypes: Set<String> = ["text/html", "application/xhtml+xml"]
 
     private var cache: [String: LinkPreview] = [:]
     private var inFlight: [String: Task<LinkPreview?, Never>] = [:]
@@ -32,76 +29,43 @@ actor LinkPreviewFetcher {
     }
 
     private func perform(urlString: String) async -> LinkPreview? {
-        guard let url = URL(string: urlString), let host = url.host else { return nil }
-        let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        let faviconURL = "https://www.google.com/s2/favicons?domain=\(domain)&sz=32"
-        var preview = LinkPreview(title: nil, domain: domain, faviconURL: faviconURL)
-        preview.title = await fetchTitle(url: url)
+        guard let url = URL(string: urlString),
+            var preview = LinkPreviewParser.basePreview(urlString: urlString)
+        else { return nil }
+        guard LinkFetchPolicy.isAllowed(url),
+            let html = await fetchHTMLPrefix(url: url)
+        else { return preview }
+        preview.title = LinkPreviewParser.title(fromHTML: html)
+        preview.faviconURL = LinkPreviewParser.faviconURL(
+            for: url,
+            iconHref: LinkPreviewParser.iconHref(fromHTML: html)
+        )?.absoluteString
         return preview
     }
 
-    private func fetchTitle(url: URL) async -> String? {
-        var request = URLRequest(url: url, timeoutInterval: 5)
-        request.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-            forHTTPHeaderField: "User-Agent")
-        request.setValue("text/html", forHTTPHeaderField: "Accept")
-
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-            (response as? HTTPURLResponse)?.statusCode == 200,
-            let html = String(data: data, encoding: .utf8)
-                ?? String(data: data, encoding: .isoLatin1)
-        else { return nil }
-
-        return extractOGTitle(html: html) ?? extractTitle(html: html)
-    }
-
-    private func extractOGTitle(html: String) -> String? {
-        let patterns = [
-            #"property="og:title"\s+content="([^"]+)""#,
-            #"content="([^"]+)"\s+property="og:title""#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-                let match = regex.firstMatch(
-                    in: html, range: NSRange(html.startIndex..., in: html)),
-                let range = Range(match.range(at: 1), in: html)
-            {
-                return String(html[range]).htmlDecoded.trimmed
-            }
-        }
-        return nil
-    }
-
-    private func extractTitle(html: String) -> String? {
+    private func fetchHTMLPrefix(url: URL) async -> String? {
         guard
-            let regex = try? NSRegularExpression(
-                pattern: #"<title[^>]*>([^<]+)</title>"#, options: .caseInsensitive),
-            let match = regex.firstMatch(
-                in: html, range: NSRange(html.startIndex..., in: html)),
-            let range = Range(match.range(at: 1), in: html)
+            let (data, response) = await GuardedHTTPClient.shared.fetchPrefix(
+                of: url,
+                maxBytes: LinkFetchPolicy.maxPageBytes,
+                accept: "text/html,application/xhtml+xml"
+            ),
+            let mimeType = response.mimeType?.lowercased(),
+            Self.htmlMimeTypes.contains(mimeType)
         else { return nil }
-        return String(html[range]).htmlDecoded.trimmed
+        return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
     }
 }
 
 func loadFaviconImage(from urlString: String) async -> NSImage? {
     guard let url = URL(string: urlString),
-        let (data, _) = try? await URLSession.shared.data(from: url)
+        let (data, response) = await GuardedHTTPClient.shared.fetchPrefix(
+            of: url,
+            maxBytes: LinkFetchPolicy.maxFaviconBytes,
+            accept: "image/*"
+        ),
+        data.count < LinkFetchPolicy.maxFaviconBytes,
+        response.mimeType?.lowercased().hasPrefix("image/") ?? false
     else { return nil }
     return NSImage(data: data)
-}
-
-private extension String {
-    var htmlDecoded: String {
-        var s = self
-        let entities: [(String, String)] = [
-            ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"),
-            ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "),
-        ]
-        for (entity, char) in entities { s = s.replacingOccurrences(of: entity, with: char) }
-        return s
-    }
-
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

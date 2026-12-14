@@ -35,7 +35,7 @@ final class PreferencesWindowController {
 struct PreferencesView: View {
     @ObservedObject private var prefs = PreferencesManager.shared
     @ObservedObject private var store = ClipboardStore.shared
-    @ObservedObject private var updater = UpdateChecker.shared
+    @ObservedObject private var updater = SoftwareUpdater.shared
     @State private var showClearConfirm = false
 
     var body: some View {
@@ -232,89 +232,48 @@ struct PreferencesView: View {
             // MARK: General
             Section {
                 Toggle("Launch at login", isOn: $prefs.launchAtLogin)
-                Toggle("Sync text history to iCloud Drive", isOn: $prefs.iCloudSyncEnabled)
-                    .help("Writes to ~/iCloud Drive/Maccopy/history.json")
+                ICloudSyncToggle(prefs: prefs)
+                Toggle("Show link previews", isOn: $prefs.linkPreviewsEnabled)
+                    .help("Fetches the page title and icon directly from the copied site. Only public https links without query strings are fetched.")
             } header: {
                 Text("General")
             }
 
+            ExcludedAppsSection(prefs: prefs)
+
             // MARK: Updates
             Section {
-                Toggle("Check for updates automatically", isOn: $prefs.autoCheckUpdates)
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
+                    .disabled(!updater.isActive)
 
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        if updater.updateAvailable, let release = updater.latestRelease {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .foregroundStyle(.green)
-                                    .font(.system(size: 12))
-                                Text("v\(release.versionDisplay) available")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                if let date = release.formattedDate {
-                                    Text("· \(date)")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                        } else if updater.isChecking {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text("Checking…")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else if let err = updater.checkError {
-                            Text("Check failed: \(err)")
+                        Text("Version \(updater.currentVersion)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        if let message = updater.unavailableMessage {
+                            Text(message)
                                 .font(.system(size: 11))
-                                .foregroundStyle(.red)
-                                .lineLimit(2)
-                        } else {
-                            Text("v\(UpdateChecker.currentVersion) — up to date")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
                     Spacer()
 
-                    if updater.updateAvailable {
-                        Button("Changelog") {
-                            updater.showChangelog = true
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-
-                        if updater.isDownloading {
-                            HStack(spacing: 5) {
-                                ProgressView(value: updater.downloadProgress)
-                                    .progressViewStyle(.linear)
-                                    .frame(width: 70)
-                                Text("\(Int(updater.downloadProgress * 100))%")
-                                    .font(.system(size: 10))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Button("Install Update") {
-                                updater.downloadAndInstall()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(updater.isDownloading)
-                        }
-                    } else {
-                        Button("Check Now") {
-                            Task { await updater.check() }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(updater.isChecking)
+                    Button("Check for Updates…") {
+                        updater.checkForUpdates()
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!updater.canCheckForUpdates)
                 }
             } header: {
                 Text("Updates")
+            } footer: {
+                Text("Updates are verified with an EdDSA signature and only installed after you confirm.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
 
             // MARK: Permissions
@@ -376,11 +335,6 @@ struct PreferencesView: View {
         .formStyle(.grouped)
         .frame(width: 520, height: 820)
         .tint(prefs.accentColorTheme.color)
-        .sheet(isPresented: $updater.showChangelog) {
-            if let release = updater.latestRelease {
-                ChangelogView(release: release)
-            }
-        }
     }
 }
 

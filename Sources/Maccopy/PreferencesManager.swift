@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import MaccopyCore
 import SwiftUI
 
 struct KeyCombo: Codable, Equatable {
@@ -224,8 +225,39 @@ final class PreferencesManager: ObservableObject {
     }
     @Published var searchBarStyle: SearchBarStyle { didSet { save() } }
 
-    // Updates
-    @Published var autoCheckUpdates: Bool { didSet { save() } }
+    @Published var excludedAppBundleIdentifiers: [String] {
+        didSet {
+            let normalized = PasteboardCapturePolicy.normalizedBundleIdentifierList(excludedAppBundleIdentifiers)
+            guard normalized == excludedAppBundleIdentifiers else {
+                excludedAppBundleIdentifiers = normalized
+                return
+            }
+            save()
+        }
+    }
+
+    var capturePolicy: PasteboardCapturePolicy {
+        PasteboardCapturePolicy(excludedBundleIdentifiers: excludedAppBundleIdentifiers)
+    }
+
+    @discardableResult
+    func addExcludedApp(_ rawBundleIdentifier: String) -> Bool {
+        guard let bundleIdentifier = PasteboardCapturePolicy.normalizedBundleIdentifier(rawBundleIdentifier),
+            !excludedAppBundleIdentifiers.contains(where: { $0.caseInsensitiveCompare(bundleIdentifier) == .orderedSame })
+        else { return false }
+        excludedAppBundleIdentifiers.append(bundleIdentifier)
+        return true
+    }
+
+    func removeExcludedApp(_ bundleIdentifier: String) {
+        excludedAppBundleIdentifiers.removeAll { $0 == bundleIdentifier }
+    }
+
+    func restoreDefaultExcludedApps() {
+        excludedAppBundleIdentifiers = PasteboardCapturePolicy.defaultExcludedBundleIdentifiers
+    }
+
+    @Published var linkPreviewsEnabled: Bool { didSet { save() } }
 
     private init() {
         if let data = defaults.data(forKey: "hotkey"),
@@ -307,8 +339,12 @@ final class PreferencesManager: ObservableObject {
             searchBarStyle = .minimal
         }
 
-        // Updates
-        autoCheckUpdates = defaults.object(forKey: "autoCheckUpdates") as? Bool ?? true
+        if let stored = defaults.stringArray(forKey: "excludedAppBundleIdentifiers") {
+            excludedAppBundleIdentifiers = PasteboardCapturePolicy.normalizedBundleIdentifierList(stored)
+        } else {
+            excludedAppBundleIdentifiers = PasteboardCapturePolicy.defaultExcludedBundleIdentifiers
+        }
+        linkPreviewsEnabled = defaults.object(forKey: "linkPreviewsEnabled") as? Bool ?? false
     }
 
     private func save() {
@@ -335,7 +371,8 @@ final class PreferencesManager: ObservableObject {
         defaults.set(popoverCornerRadius, forKey: "popoverCornerRadius")
         defaults.set(statusBarIconStyle.rawValue, forKey: "statusBarIconStyle")
         defaults.set(searchBarStyle.rawValue, forKey: "searchBarStyle")
-        defaults.set(autoCheckUpdates, forKey: "autoCheckUpdates")
+        defaults.set(excludedAppBundleIdentifiers, forKey: "excludedAppBundleIdentifiers")
+        defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled")
     }
 
     func applyAppearance() {

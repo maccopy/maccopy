@@ -218,8 +218,7 @@ struct SetupWizardView: View {
                 Toggle("Launch at login", isOn: $prefs.launchAtLogin)
                     .font(.system(size: 13))
                 Divider()
-                Toggle("Sync text history to iCloud Drive", isOn: $prefs.iCloudSyncEnabled)
-                    .font(.system(size: 13))
+                ICloudSyncToggle(prefs: prefs, font: .system(size: 13))
             }
             .frame(maxWidth: 340)
 
