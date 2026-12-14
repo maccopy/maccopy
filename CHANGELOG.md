@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With more than one display, the history window opens on the screen that has the pointer, under the menu bar icon or at the top of that screen, instead of drifting to a screen edge when the menu bar is hidden or on another display.
+
 ### Security
 
 - Updates now use Sparkle 2 with EdDSA-signed archives and a signed appcast. The homemade updater (unsigned zip download, shell swap script, quarantine stripping, silent install) is removed, and updates install only after you confirm. Updates stay disabled until the maintainer configures the public key.

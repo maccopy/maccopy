@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onPaste = { [weak self] entry in self?.performPaste(entry) }
         monitor.start()
 
-        hotkey = HotkeyManager(combo: preferences.hotkey) { [weak self] in self?.togglePopover() }
+        hotkey = HotkeyManager(combo: preferences.hotkey) { [weak self] in self?.togglePopover(from: .shortcut) }
         hotkey.register()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if event.type == .rightMouseUp {
             showContextMenu()
         } else {
-            togglePopover()
+            togglePopover(from: .statusItem)
         }
     }
 
@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let open = NSMenuItem(
             title: "Open History  (\(preferences.hotkey.displayString))",
-            action: #selector(togglePopover),
+            action: #selector(openHistoryFromMenu),
             keyEquivalent: ""
         )
         open.target = self
@@ -193,13 +193,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = nil
     }
 
-    @objc func togglePopover() {
+    @objc private func openHistoryFromMenu() {
+        togglePopover(from: .statusItem)
+    }
+
+    private func togglePopover(from trigger: PopoverTrigger) {
         guard let button = statusItem.button else { return }
         if popover.isShown {
             popover.close()
         } else {
             NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button)
+            popover.show(from: button, trigger: trigger)
         }
     }
 
