@@ -23,7 +23,17 @@ public struct CoalescingWriteQueue<Payload> {
     }
 
     public mutating func takePending() -> Payload? {
+        takePendingWithGeneration()?.payload
+    }
+
+    public mutating func takePendingWithGeneration() -> (generation: UInt64, payload: Payload)? {
         defer { pending = nil }
-        return pending?.payload
+        return pending
+    }
+
+    public mutating func discardPending(through generation: UInt64) {
+        if let current = pending, current.generation <= generation {
+            pending = nil
+        }
     }
 }

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Link previews are off by default. When enabled they only fetch public https URLs without credentials, query strings, token-like fragments, non-default ports, IP literals or private host names. Resolved addresses and redirects are checked, downloads are limited to 256 KB (64 KB for icons) with a 4 second timeout, and no cookies are sent.
 - Favicons come from the copied site itself instead of Google's favicon service.
 - History, images and the iCloud copy are written with 0600 permissions in 0700 folders, including files that already existed.
+- Image cleanup never follows symbolic links: the images folder is opened from Application Support without following links, and only regular files with Maccopy's own image names are removed. Symlinked storage folders are refused.
+- Turning off iCloud sync cancels any iCloud write still waiting in the queue, including one scheduled just before the switch, without deleting copies already in iCloud Drive.
 
 ### Added
 
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Images referenced by a damaged history backup (`history.corrupt-*.json`) are kept on later launches, so the backup can still be recovered with its images.
+- Search filters the full history whenever the query changes, so matches that depend on Unicode case folding (for example "ß" and "ss") are no longer missed while typing.
 - History is saved by a serial, debounced writer with atomic writes, so an older snapshot can no longer overwrite a newer one, and pending writes are flushed on quit.
 - Identical images are stored once and deduplicated by content hash.
 - Search and pinned-first sorting are memoized, and trimming history is a single pass.

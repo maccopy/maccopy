@@ -6,22 +6,37 @@ public enum SecureFileStore {
 
     public static func ensurePrivateDirectory(_ directory: URL) throws {
         let fileManager = FileManager.default
+        try rejectSymbolicLink(at: directory)
         try fileManager.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: privateDirectoryMode]
         )
+        try rejectSymbolicLink(at: directory)
         try fileManager.setAttributes([.posixPermissions: privateDirectoryMode], ofItemAtPath: directory.path)
+    }
+
+    public static func isSymbolicLink(_ url: URL) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.type] as? FileAttributeType == .typeSymbolicLink
+    }
+
+    private static func rejectSymbolicLink(at url: URL) throws {
+        if isSymbolicLink(url) {
+            throw PrivateDirectoryError.symbolicLinkOrNotDirectory(url.path)
+        }
     }
 
     public static func writeAtomically(_ data: Data, to url: URL) throws {
         try ensurePrivateDirectory(url.deletingLastPathComponent())
+        try rejectSymbolicLink(at: url)
         try data.write(to: url, options: [.atomic])
         try FileManager.default.setAttributes([.posixPermissions: privateFileMode], ofItemAtPath: url.path)
     }
 
     public static func restrictExistingTree(at root: URL) throws {
         let fileManager = FileManager.default
+        try rejectSymbolicLink(at: root)
         guard fileManager.fileExists(atPath: root.path) else { return }
         try restrict(root)
         guard

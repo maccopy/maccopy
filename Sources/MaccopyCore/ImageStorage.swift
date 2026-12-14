@@ -14,6 +14,8 @@ public enum ImageFormat {
         png: "png", jpeg: "jpg", heic: "heic", gif: "gif", tiff: "tiff",
     ]
 
+    public static var knownExtensions: Set<String> { Set(extensions.values) }
+
     public static func fileExtension(forType type: String) -> String? {
         extensions[type]
     }
@@ -91,13 +93,56 @@ public enum ImageStorage {
     }
 
     @discardableResult
-    public static func removeOrphanedFiles(in directory: URL, keeping entries: [ClipboardEntry]) throws -> [String] {
-        let existing = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        let orphans = orphanedFileNames(existing: existing, entries: entries).filter(isSafeFileName)
-        for name in orphans {
-            try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+    public static func removeOrphanedFiles(
+        in directory: URL,
+        keeping entries: [ClipboardEntry],
+        protecting protected: Set<String> = [],
+        under trustedRoot: URL? = nil
+    ) throws -> [String] {
+        let handle = try PrivateDirectoryHandle.open(directory, under: trustedRoot)
+        let candidates = try handle.regularFileNames().filter(isAppOwnedImageFileName)
+        let orphans = orphanedFileNames(existing: candidates, entries: entries)
+            .filter { !protected.contains($0) }
+        var removed: [String] = []
+        for name in orphans where try handle.removeRegularFile(name) {
+            removed.append(name)
         }
-        return orphans
+        return removed
+    }
+
+    @discardableResult
+    public static func removeFiles(
+        named names: [String], in directory: URL, under trustedRoot: URL? = nil
+    ) throws -> [String] {
+        let handle = try PrivateDirectoryHandle.open(directory, under: trustedRoot)
+        var removed: [String] = []
+        for name in names where isAppOwnedImageFileName(name) {
+            if try handle.removeRegularFile(name) { removed.append(name) }
+        }
+        return removed
+    }
+
+    public static func isAppOwnedImageFileName(_ name: String) -> Bool {
+        guard isSafeFileName(name) else { return false }
+        if name.hasSuffix("-thumb.png") {
+            return isValidContentHash(String(name.dropLast("-thumb.png".count)))
+        }
+        guard let dot = name.lastIndex(of: ".") else { return false }
+        let base = String(name[..<dot])
+        let fileExtension = String(name[name.index(after: dot)...])
+        if isValidContentHash(base) {
+            return ImageFormat.knownExtensions.contains(fileExtension)
+        }
+        return fileExtension == "png" && UUID(uuidString: base) != nil
+    }
+
+    public static func appOwnedImageFileNames(mentionedIn data: Data) -> Set<String> {
+        let text = String(decoding: data, as: UTF8.self)
+        guard let pattern = try? NSRegularExpression(pattern: #"[A-Za-z0-9-]+\.[a-z]+"#) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return Set(pattern.matches(in: text, range: range).compactMap { match in
+            Range(match.range, in: text).map { String(text[$0]) }
+        }.filter(isAppOwnedImageFileName))
     }
 
     public static func isSafeFileName(_ name: String) -> Bool {
