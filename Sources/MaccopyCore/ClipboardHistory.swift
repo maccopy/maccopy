@@ -29,15 +29,47 @@ public enum ClipboardHistory {
         entries.contains { $0.type == .file && $0.fileURLString == url.absoluteString }
     }
 
+    public static func shouldAddImage(withHash hash: String, to entries: [ClipboardEntry]) -> Bool {
+        entries.first { !$0.isPinned }?.imageContentHash != hash
+    }
+
+    public static func removingUnpinnedImageDuplicates(
+        withHash hash: String, from entries: [ClipboardEntry]
+    ) -> HistoryPartition {
+        var kept: [ClipboardEntry] = []
+        var removed: [ClipboardEntry] = []
+        kept.reserveCapacity(entries.count)
+        for entry in entries {
+            if entry.type == .image, !entry.isPinned, entry.imageContentHash == hash {
+                removed.append(entry)
+            } else {
+                kept.append(entry)
+            }
+        }
+        return HistoryPartition(kept: kept, removed: removed)
+    }
+
     public static func trimmingUnpinned(
         _ entries: [ClipboardEntry], maxEntries: Int
     ) -> HistoryPartition {
-        let unpinned = entries.filter { !$0.isPinned }
-        let overflow = max(0, unpinned.count - max(0, maxEntries))
-        let removed = Array(unpinned.suffix(overflow).reversed())
-        let removedIDs = Set(removed.map(\.id))
-        return HistoryPartition(
-            kept: entries.filter { !removedIDs.contains($0.id) }, removed: removed)
+        let allowedUnpinned = max(0, maxEntries)
+        var kept: [ClipboardEntry] = []
+        var removed: [ClipboardEntry] = []
+        kept.reserveCapacity(min(entries.count, allowedUnpinned))
+        var unpinnedSeen = 0
+        for entry in entries {
+            if entry.isPinned {
+                kept.append(entry)
+                continue
+            }
+            unpinnedSeen += 1
+            if unpinnedSeen <= allowedUnpinned {
+                kept.append(entry)
+            } else {
+                removed.append(entry)
+            }
+        }
+        return HistoryPartition(kept: kept, removed: removed.reversed())
     }
 
     public static func clearingUnpinned(_ entries: [ClipboardEntry]) -> HistoryPartition {
@@ -59,6 +91,10 @@ public enum ClipboardHistory {
     public static func filtered(_ entries: [ClipboardEntry], matching query: String) -> [ClipboardEntry] {
         let sorted = pinnedFirst(entries)
         guard !query.isEmpty else { return sorted }
-        return sorted.filter { $0.searchableText.localizedCaseInsensitiveContains(query) }
+        return sorted.filter { matches($0, query: query) }
+    }
+
+    public static func matches(_ entry: ClipboardEntry, query: String) -> Bool {
+        entry.searchableText.localizedCaseInsensitiveContains(query)
     }
 }

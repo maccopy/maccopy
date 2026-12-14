@@ -16,11 +16,15 @@ public struct ClipboardEntry: Identifiable, Equatable {
     public let date: Date
     public var isPinned: Bool
     public var linkPreview: LinkPreview?
+    public var originalImageFileName: String?
+    public var originalImageType: String?
+    public var imageContentHash: String?
 
     public init(
         id: UUID, type: ClipboardContentType, text: String?, imageFileName: String?,
         fileURLString: String?, fileName: String?, date: Date, isPinned: Bool,
-        linkPreview: LinkPreview?
+        linkPreview: LinkPreview?, originalImageFileName: String? = nil,
+        originalImageType: String? = nil, imageContentHash: String? = nil
     ) {
         self.id = id
         self.type = type
@@ -31,6 +35,9 @@ public struct ClipboardEntry: Identifiable, Equatable {
         self.date = date
         self.isPinned = isPinned
         self.linkPreview = linkPreview
+        self.originalImageFileName = originalImageFileName
+        self.originalImageType = originalImageType
+        self.imageContentHash = imageContentHash
     }
 
     public static func makeText(_ content: String, date: Date = Date()) -> ClipboardEntry {
@@ -45,6 +52,21 @@ public struct ClipboardEntry: Identifiable, Equatable {
             id: UUID(), type: .image, text: nil, imageFileName: fileName,
             fileURLString: nil, fileName: nil, date: date, isPinned: false,
             linkPreview: nil)
+    }
+
+    public static func makeImage(
+        thumbnailFileName: String?, originalFileName: String?, originalType: String?,
+        contentHash: String, date: Date = Date()
+    ) -> ClipboardEntry {
+        ClipboardEntry(
+            id: UUID(), type: .image, text: nil, imageFileName: thumbnailFileName,
+            fileURLString: nil, fileName: nil, date: date, isPinned: false,
+            linkPreview: nil, originalImageFileName: originalFileName,
+            originalImageType: originalType, imageContentHash: contentHash)
+    }
+
+    public var imageFileNames: [String] {
+        [imageFileName, originalImageFileName].compactMap { $0 }
     }
 
     public static func makeFile(url: URL, date: Date = Date()) -> ClipboardEntry {
@@ -89,6 +111,7 @@ public struct ClipboardEntry: Identifiable, Equatable {
 extension ClipboardEntry: Codable {
     enum CodingKeys: String, CodingKey {
         case id, type, text, imageFileName, fileURLString, fileName, date, isPinned, linkPreview
+        case originalImageFileName, originalImageType, imageContentHash
     }
 
     public init(from decoder: Decoder) throws {
@@ -102,5 +125,8 @@ extension ClipboardEntry: Codable {
         date = try c.decode(Date.self, forKey: .date)
         isPinned = (try c.decodeIfPresent(Bool.self, forKey: .isPinned)) ?? false
         linkPreview = try c.decodeIfPresent(LinkPreview.self, forKey: .linkPreview)
+        originalImageFileName = try c.decodeIfPresent(String.self, forKey: .originalImageFileName)
+        originalImageType = try c.decodeIfPresent(String.self, forKey: .originalImageType)
+        imageContentHash = try c.decodeIfPresent(String.self, forKey: .imageContentHash)
     }
 }
