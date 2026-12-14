@@ -14,8 +14,7 @@ final class LinkPreviewParserTests: XCTestCase {
         let preview = LinkPreviewParser.basePreview(urlString: "https://www.example.com/page")
         XCTAssertEqual(preview?.domain, "example.com")
         XCTAssertNil(preview?.title)
-        XCTAssertEqual(
-            preview?.faviconURL, "https://www.google.com/s2/favicons?domain=example.com&sz=32")
+        XCTAssertEqual(preview?.faviconURL, "https://www.example.com/favicon.ico")
     }
 
     func testBasePreviewRejectsURLWithoutHost() {
