@@ -11,7 +11,8 @@ BUNDLE_ID="com.maccopy.maccopy"
 INSTALL_DIR="$HOME/Applications"
 APP_BUNDLE="$INSTALL_DIR/$APP_NAME.app"
 LAUNCH_AGENT_PLIST="$HOME/Library/LaunchAgents/$BUNDLE_ID.plist"
-GITHUB_REPO="FernandoHaeser/maccopy"
+GITHUB_REPO="maccopy/maccopy"
+RELEASE_TAG_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+$'
 GITHUB_API="https://api.github.com/repos/$GITHUB_REPO/releases/latest"
 
 # ── Colours ───────────────────────────────────────────────────────────────────
@@ -25,6 +26,75 @@ warn()  { echo "  ${YELLOW}⚠${RESET}  $*"; }
 fail()  { echo "  ${RED}✗${RESET}  $*" >&2; exit 1; }
 dim()   { echo "  ${DIM}$*${RESET}"; }
 info()  { echo "  $*"; }
+
+resolve_release_tag() {
+    if [[ -n "${MACCOPY_VERSION:-}" ]]; then
+        echo "v${MACCOPY_VERSION#v}"
+        return
+    fi
+    curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 5 "$GITHUB_API" 2>/dev/null \
+        | grep -o '"tag_name": *"[^"]*"' | head -1 | grep -o '"v[^"]*"$' | tr -d '"'
+}
+
+expected_package_sha256() {
+    local package_name="$1" checksums_file="$2"
+    if [[ -n "${MACCOPY_PKG_SHA256:-}" ]]; then
+        echo "$MACCOPY_PKG_SHA256" | tr 'A-F' 'a-f'
+        return
+    fi
+    awk -v name="$package_name" '$2 == name || $2 == "*" name { print $1 }' "$checksums_file" | head -1
+}
+
+install_release_package() {
+    local tag="$1"
+    local version="${tag#v}"
+    local package_name="Maccopy-$version.pkg"
+    local download_base="https://github.com/$GITHUB_REPO/releases/download/$tag"
+    local work_dir
+    work_dir="$(mktemp -d)"
+
+    info "Found release ${BOLD}$tag${RESET}"
+    info "Downloading $package_name and SHA256SUMS…"
+    if ! curl -fsSL --proto '=https' --tlsv1.2 "$download_base/$package_name" -o "$work_dir/$package_name" \
+        || ! curl -fsSL --proto '=https' --tlsv1.2 "$download_base/SHA256SUMS" -o "$work_dir/SHA256SUMS"; then
+        rm -rf "$work_dir"
+        warn "Download failed — will build from source"
+        return 1
+    fi
+
+    local expected actual
+    expected="$(expected_package_sha256 "$package_name" "$work_dir/SHA256SUMS")"
+    actual="$(shasum -a 256 "$work_dir/$package_name" | awk '{print $1}')"
+    if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+        rm -rf "$work_dir"
+        fail "No valid SHA256 for $package_name in SHA256SUMS. Refusing to install."
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+        rm -rf "$work_dir"
+        fail "SHA256 mismatch for $package_name (expected $expected, got $actual). Refusing to install."
+    fi
+    ok "SHA256 verified: $actual"
+
+    info "Running installer (requires administrator password)…"
+    if sudo installer -pkg "$work_dir/$package_name" -target /; then
+        rm -rf "$work_dir"
+        ok "Installed from package ($tag)"
+        return 0
+    fi
+    rm -rf "$work_dir"
+    warn "pkg install failed — will build from source"
+    return 1
+}
+
+source_version() {
+    local tag
+    tag="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+    if [[ "$tag" =~ $RELEASE_TAG_PATTERN ]]; then
+        echo "${tag#v}"
+    else
+        echo "0.0.0"
+    fi
+}
 
 # ── Handle --bundle-only flag (called from make_dmg.sh) ───────────────────────
 BUNDLE_ONLY=false
@@ -44,6 +114,7 @@ if $BUNDLE_ONLY; then
     ICON_PATH=".build/AppIcon.icns"
     swift Scripts/make_icon.swift "$ICON_PATH" 2>/dev/null && \
         cp "$ICON_PATH" "$BDST/Contents/Resources/AppIcon.icns" || true
+    SOURCE_VERSION="$(source_version)"
     cat > "$BDST/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
@@ -53,8 +124,8 @@ if $BUNDLE_ONLY; then
   <key>CFBundleName</key>          <string>$APP_NAME</string>
   <key>CFBundleDisplayName</key>   <string>Maccopy</string>
   <key>CFBundleExecutable</key>    <string>$APP_NAME</string>
-  <key>CFBundleVersion</key>       <string>1.0.0</string>
-  <key>CFBundleShortVersionString</key> <string>1.0.0</string>
+  <key>CFBundleVersion</key>       <string>$SOURCE_VERSION</string>
+  <key>CFBundleShortVersionString</key> <string>$SOURCE_VERSION</string>
   <key>CFBundlePackageType</key>   <string>APPL</string>
   <key>CFBundleIconFile</key>      <string>AppIcon</string>
   <key>LSUIElement</key>           <true/>
@@ -88,78 +159,22 @@ ok "macOS $(sw_vers -productVersion)"
 
 # ── Step 2: Try pre-built binary from GitHub Releases ────────────────────────
 step "Step 2 — Checking for pre-built release"
-DOWNLOADED_DMG=""
-if command -v curl &>/dev/null; then
-    LATEST_JSON="$(curl -fsSL --connect-timeout 5 "$GITHUB_API" 2>/dev/null || true)"
-    if [[ -n "$LATEST_JSON" ]]; then
-        # Prefer .pkg, fall back to .dmg
-        PKG_URL="$(echo "$LATEST_JSON" | grep -o '"browser_download_url": *"[^"]*\.pkg"' | head -1 | grep -o 'https://[^"]*' || true)"
-        DMG_URL="$(echo "$LATEST_JSON" | grep -o '"browser_download_url": *"[^"]*\.dmg"' | head -1 | grep -o 'https://[^"]*' || true)"
-        TAG="$(echo "$LATEST_JSON" | grep -o '"tag_name": *"[^"]*"' | head -1 | grep -o '"[^"]*"$' | tr -d '"' || true)"
-        if [[ -n "$PKG_URL" ]]; then
-            info "Found pre-built release: ${BOLD}$TAG${RESET}"
-            TMPDIR_INST="$(mktemp -d)"
-            PKG_FILE="$TMPDIR_INST/Maccopy.pkg"
-            info "Downloading installer package…"
-            if curl -fsSL --progress-bar "$PKG_URL" -o "$PKG_FILE"; then
-                info "Running installer…"
-                xattr -cr "$PKG_FILE" 2>/dev/null || true
-                if sudo installer -pkg "$PKG_FILE" -target /; then
-                    ok "Installed from package ($TAG)"
-                    rm -rf "$TMPDIR_INST"
-                    # Jump to LaunchAgent setup
-                    SKIP_TO_LAUNCH_AGENT=true
-                else
-                    warn "pkg install failed — will build from source"
-                    rm -rf "$TMPDIR_INST"
-                fi
-            else
-                warn "Download failed — will build from source"
-                rm -rf "$TMPDIR_INST"
-            fi
-        elif [[ -n "$DMG_URL" ]]; then
-            info "Found pre-built release: ${BOLD}$TAG${RESET}"
-            TMPDIR_INST="$(mktemp -d)"
-            DMG_FILE="$TMPDIR_INST/Maccopy.dmg"
-            info "Downloading DMG…"
-            if curl -fsSL --progress-bar "$DMG_URL" -o "$DMG_FILE"; then
-                DOWNLOADED_DMG="$DMG_FILE"
-                ok "Downloaded $TAG DMG"
-            else
-                warn "Download failed — will build from source"
-                rm -rf "$TMPDIR_INST"
-            fi
-        else
-            warn "No installable asset in latest release — will build from source"
+INSTALLED_FROM_PACKAGE=false
+RELEASE_TAG=""
+if [[ -z "${MACCOPY_FROM_SOURCE:-}" ]] && command -v curl &>/dev/null; then
+    RELEASE_TAG="$(resolve_release_tag || true)"
+    if [[ "$RELEASE_TAG" =~ $RELEASE_TAG_PATTERN ]]; then
+        if install_release_package "$RELEASE_TAG"; then
+            INSTALLED_FROM_PACKAGE=true
         fi
     else
-        warn "GitHub API unreachable — will build from source"
+        RELEASE_TAG=""
+        warn "No release found — will build from source"
     fi
 fi
 
-# ── Step 3a: Install from DMG (fast path) ─────────────────────────────────────
-if [[ -n "$DOWNLOADED_DMG" ]]; then
-    step "Step 3 — Installing from DMG"
-
-    # Stop running instance
-    if pgrep -x "$APP_NAME" &>/dev/null; then
-        warn "Stopping running instance…"
-        pkill -x "$APP_NAME" || true
-        sleep 0.8
-    fi
-
-    MOUNT_POINT="$(mktemp -d)"
-    hdiutil attach "$DOWNLOADED_DMG" -mountpoint "$MOUNT_POINT" -quiet -nobrowse
-    mkdir -p "$INSTALL_DIR"
-    rm -rf "$APP_BUNDLE"
-    cp -r "$MOUNT_POINT/$APP_NAME.app" "$APP_BUNDLE"
-    hdiutil detach "$MOUNT_POINT" -quiet || true
-    rm -rf "$(dirname "$DOWNLOADED_DMG")" "$MOUNT_POINT"
-
-    # Remove quarantine so Gatekeeper doesn't block the unsigned app
-    xattr -cr "$APP_BUNDLE" 2>/dev/null || true
-
-    ok "Installed to $APP_BUNDLE"
+if $INSTALLED_FROM_PACKAGE; then
+    APP_BUNDLE="/Applications/$APP_NAME.app"
     BUILT_FROM_SOURCE=false
 else
     # ── Step 3b: Build from source (fallback) ─────────────────────────────────
@@ -170,12 +185,14 @@ else
         # Running via curl | bash — clone repo first
         CLONE_TMP="$(mktemp -d)"
         info "Cloning repository…"
-        if ! git clone --depth=1 --quiet "https://github.com/$GITHUB_REPO.git" "$CLONE_TMP" 2>&1; then
+        CLONE_REF=()
+        [[ -n "$RELEASE_TAG" ]] && CLONE_REF=(--branch "$RELEASE_TAG")
+        if ! git clone --depth=1 --quiet ${CLONE_REF[@]+"${CLONE_REF[@]}"} "https://github.com/$GITHUB_REPO.git" "$CLONE_TMP" 2>&1; then
             fail "git clone failed. Check internet connection and git installation."
         fi
         # Re-invoke from cloned copy (with source available)
-        bash "$CLONE_TMP/install.sh"
-        STATUS=$?
+        STATUS=0
+        MACCOPY_FROM_SOURCE=1 bash "$CLONE_TMP/install.sh" || STATUS=$?
         rm -rf "$CLONE_TMP"
         exit $STATUS
     fi
@@ -219,6 +236,7 @@ else
 
     ICON_KEY=""
     [[ -n "${ICON_PATH:-}" && -f "${ICON_PATH:-}" ]] && ICON_KEY="<key>CFBundleIconFile</key><string>AppIcon</string>"
+    SOURCE_VERSION="$(source_version)"
     cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
@@ -228,8 +246,8 @@ else
   <key>CFBundleName</key>          <string>$APP_NAME</string>
   <key>CFBundleDisplayName</key>   <string>Maccopy</string>
   <key>CFBundleExecutable</key>    <string>$APP_NAME</string>
-  <key>CFBundleVersion</key>       <string>1.0.0</string>
-  <key>CFBundleShortVersionString</key> <string>1.0.0</string>
+  <key>CFBundleVersion</key>       <string>$SOURCE_VERSION</string>
+  <key>CFBundleShortVersionString</key> <string>$SOURCE_VERSION</string>
   <key>CFBundlePackageType</key>   <string>APPL</string>
   <key>LSUIElement</key>           <true/>
   <key>NSPrincipalClass</key>      <string>NSApplication</string>
@@ -243,7 +261,6 @@ else
 PLIST
 
     codesign --force --deep --sign - "$APP_BUNDLE" 2>/dev/null && ok "Code signed (ad-hoc)" || warn "Code sign skipped"
-    xattr -cr "$APP_BUNDLE" 2>/dev/null || true
     ok "Bundle created at $APP_BUNDLE"
     BUILT_FROM_SOURCE=true
 fi

@@ -35,19 +35,23 @@ Updates via `brew upgrade --cask maccopy`.
 2. Download `Maccopy-x.x.x.dmg`
 3. Open the DMG → double-click **Install Maccopy.pkg** → follow the wizard
 
-The installer copies the app to `/Applications`, removes the Gatekeeper quarantine flag, and opens the Setup Wizard automatically.
+The installer copies the app to `/Applications` and opens the Setup Wizard automatically. Each release lists SHA256 checksums (`SHA256SUMS`): verify the download with `shasum -a 256 -c SHA256SUMS --ignore-missing`.
 
 > **macOS may warn** "Apple cannot verify the developer." Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. One-time step for unsigned apps.
 
 ---
 
-### Option C — One-liner (builds from source or downloads pre-built)
+### Option C — Install script (downloads pre-built or builds from source)
+
+Download the script, read it, then run it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maccopy/maccopy/main/install.sh | bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/maccopy/maccopy/main/install.sh
+less install.sh
+bash install.sh
 ```
 
-Tries to download a pre-built binary first. Falls back to building from source (requires Xcode Command Line Tools).
+The script downloads the latest `.pkg` plus `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=1.3.0`, or pin the exact hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a release it builds from source at the release tag (requires Xcode Command Line Tools).
 
 ---
 
@@ -162,13 +166,13 @@ Build a release DMG:
 RELEASE_VERSION=1.1.1 bash Scripts/make_dmg.sh
 ```
 
-Build + publish a full GitHub release:
+Build all release artifacts locally (nothing is published):
 
 ```bash
-bash Scripts/make_release.sh 1.2.0
+bash Scripts/make_release.sh 1.3.0
 ```
 
-This builds the DMG, creates `Maccopy.zip` for Homebrew, computes the SHA256, commits, tags, and creates a draft GitHub release.
+This writes the `.pkg`, `.dmg`, `.zip` and `SHA256SUMS` to `dist/`.
 
 ---
 
@@ -182,14 +186,14 @@ This builds the DMG, creates `Maccopy.zip` for Homebrew, computes the SHA256, co
 
 ## Releasing a new version
 
+Releases are published only by CI (`.github/workflows/release.yml`):
+
 ```bash
-bash Scripts/make_release.sh 1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
-Then:
-1. `git push && git push --tags`
-2. Publish the draft release on GitHub
-3. Copy `Casks/maccopy.rb` to the [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap) repo and push
+The workflow stamps the version from the tag into `Info.plist`, builds the `.pkg`, `.dmg` and `.zip`, signs the Sparkle update and appcast, publishes `SHA256SUMS` with the release and, when the `HOMEBREW_TAP_TOKEN` secret is set, bumps `Casks/maccopy.rb` in [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap). Without the token, run `Scripts/update_homebrew_cask.sh <version> <zip-sha256> <tap>/Casks/maccopy.rb` and push the tap by hand.
 
 ---
 
@@ -218,9 +222,9 @@ clipboard-manager/
 ├── Scripts/
 │   ├── make_icon.swift             CoreGraphics icon renderer → AppIcon.icns
 │   ├── make_dmg.sh                 builds .app + .pkg + DMG
-│   └── make_release.sh             full release: build → zip → sha256 → gh release
-├── Casks/
-│   └── maccopy.rb                  Homebrew cask formula (copy to maccopy/homebrew-tap)
+│   ├── make_appcast.sh             CI: signs the Sparkle update and appcast
+│   ├── update_homebrew_cask.sh     CI: writes the cask for maccopy/homebrew-tap
+│   └── make_release.sh             local build of all artifacts + SHA256SUMS (no publish)
 ├── install.sh                      downloads pre-built or builds from source
 ├── uninstall.sh
 └── run.sh
