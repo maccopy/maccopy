@@ -211,8 +211,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 let pb = NSPasteboard.general
                 pb.clearContents()
-                if let image = await ClipboardStore.shared.loadImage(for: entry) {
-                    pb.writeObjects([image])
+                if let image = await ClipboardStore.shared.loadPasteImage(for: entry) {
+                    let item = NSPasteboardItem()
+                    item.setData(image.data, forType: image.type)
+                    if image.type != .tiff, let tiff = NSImage(data: image.data)?.tiffRepresentation {
+                        item.setData(tiff, forType: .tiff)
+                    }
+                    pb.writeObjects([item])
                 }
                 await MainActor.run { triggerPaste() }
             }

@@ -4,7 +4,7 @@ import MaccopyCore
 final class ClipboardMonitor {
     private enum CapturedContent {
         case files([URL])
-        case image(NSImage)
+        case image(NSImage, originalData: Data?, originalType: String?)
         case text(String)
     }
 
@@ -48,8 +48,8 @@ final class ClipboardMonitor {
             switch content {
             case .files(let urls):
                 for url in urls { store.addFile(url) }
-            case .image(let image):
-                store.addImage(image)
+            case .image(let image, let originalData, let originalType):
+                store.addImage(image, originalData: originalData, originalType: originalType)
             case .text(let text):
                 store.addText(text)
             }
@@ -69,7 +69,10 @@ final class ClipboardMonitor {
         if let image = NSImage(pasteboard: pb) {
             // Only capture if no string representation (avoid capturing icons from file copy)
             if pb.string(forType: .string) == nil {
-                return .image(image)
+                let availableTypes = pb.types?.map(\.rawValue) ?? []
+                let originalType = ImageFormat.preferredType(among: availableTypes)
+                let originalData = originalType.flatMap { pb.data(forType: NSPasteboard.PasteboardType($0)) }
+                return .image(image, originalData: originalData, originalType: originalType)
             }
         }
 
