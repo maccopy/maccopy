@@ -83,9 +83,11 @@ struct ClipboardRowView: View {
     }
 
     private var age: String {
+        let now = Date()
+        if now.timeIntervalSince(entry.date) < 60 { return "just now" }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
-        return formatter.localizedString(for: entry.date, relativeTo: Date())
+        return formatter.localizedString(for: entry.date, relativeTo: now)
     }
 
     private var detailLine: String? {

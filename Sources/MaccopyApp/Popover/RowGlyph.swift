@@ -51,6 +51,7 @@ struct RowGlyph: View {
                 symbol("photo")
             }
         }
+        .frame(width: typography.glyphColumn, height: typography.glyphColumn)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .task(id: entry.id) {
             thumbnail = await store.loadImage(for: entry)
