@@ -7,11 +7,17 @@ import os
 final class ClipboardStore: ObservableObject {
     static let shared = ClipboardStore()
 
-    @Published private(set) var entries: [ClipboardEntry] = []
+    @Published private(set) var entries: [ClipboardEntry] = [] {
+        didSet { entriesRevision += 1 }
+    }
     @Published var searchQuery: String = ""
+    @Published private(set) var imageSaveWarning: String?
+
+    private var entriesRevision = 0
+    private let filterCache = HistoryFilterCache()
 
     var filtered: [ClipboardEntry] {
-        ClipboardHistory.filtered(entries, matching: searchQuery)
+        filterCache.filtered(entries, revision: entriesRevision, query: searchQuery)
     }
 
     var onPaste: ((ClipboardEntry) -> Void)?
@@ -73,18 +79,78 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    func addImage(_ image: NSImage) {
-        guard let thumb = image.resized(maxDimension: 500),
-            let png = thumb.pngData
-        else { return }
-        let fileName = "\(UUID().uuidString).png"
-        do {
-            try SecureFileStore.writeAtomically(png, to: imagesDir.appendingPathComponent(fileName))
-        } catch {
-            Self.logger.error("Failed to save image: \(error.localizedDescription, privacy: .public)")
+    func addImage(_ image: NSImage, originalData: Data?, originalType: String?) {
+        guard let hashSource = originalData ?? image.tiffRepresentation else {
+            reportImageSaveFailure("Maccopy could not read the copied image.")
             return
         }
-        insert(.makeImage(fileName: fileName))
+        let hash = ImageStorage.contentHash(of: hashSource)
+        guard ClipboardHistory.shouldAddImage(withHash: hash, to: entries) else { return }
+
+        let originalFileName = storeOriginal(originalData, type: originalType, hash: hash)
+        let thumbnailFileName = storeThumbnail(of: image, hash: hash)
+        let outcome = ImageSaveOutcome.from(
+            originalSaved: originalFileName != nil, thumbnailSaved: thumbnailFileName != nil)
+
+        guard outcome.keepsEntry else {
+            reportImageSaveFailure("Maccopy could not save the copied image. Check free disk space.")
+            return
+        }
+        if outcome == .thumbnailOnly, let originalData,
+            ImageStorage.shouldStoreOriginal(byteCount: originalData.count)
+        {
+            reportImageSaveFailure("Only a reduced copy of the image was saved; pasting it returns the preview size.")
+        }
+
+        let deduplicated = ClipboardHistory.removingUnpinnedImageDuplicates(withHash: hash, from: entries)
+        entries = deduplicated.kept
+        insert(
+            .makeImage(
+                thumbnailFileName: thumbnailFileName, originalFileName: originalFileName,
+                originalType: originalFileName == nil ? nil : originalType, contentHash: hash))
+        removeUnreferencedImageFiles(of: deduplicated.removed)
+    }
+
+    func dismissImageSaveWarning() {
+        imageSaveWarning = nil
+    }
+
+    private func storeOriginal(_ data: Data?, type: String?, hash: String) -> String? {
+        guard let data, let type,
+            ImageStorage.shouldStoreOriginal(byteCount: data.count),
+            let fileName = ImageStorage.originalFileName(forHash: hash, type: type)
+        else { return nil }
+        return writeImageFile(data, named: fileName) ? fileName : nil
+    }
+
+    private func storeThumbnail(of image: NSImage, hash: String) -> String? {
+        guard let fileName = ImageStorage.thumbnailFileName(forHash: hash) else { return nil }
+        if FileManager.default.fileExists(atPath: imagesDir.appendingPathComponent(fileName).path) {
+            return fileName
+        }
+        guard let thumbnail = image.resized(maxDimension: ImageStorage.thumbnailMaxDimension),
+            let png = thumbnail.pngData
+        else { return nil }
+        return writeImageFile(png, named: fileName) ? fileName : nil
+    }
+
+    private func writeImageFile(_ data: Data, named fileName: String) -> Bool {
+        let url = imagesDir.appendingPathComponent(fileName)
+        if FileManager.default.fileExists(atPath: url.path) { return true }
+        do {
+            try SecureFileStore.writeAtomically(data, to: url)
+            return true
+        } catch {
+            Self.logger.error(
+                "Failed to save image file \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+            return false
+        }
+    }
+
+    private func reportImageSaveFailure(_ message: String) {
+        Self.logger.error("\(message, privacy: .public)")
+        imageSaveWarning = message
     }
 
     func addFile(_ url: URL) {
@@ -102,8 +168,8 @@ final class ClipboardStore: ObservableObject {
     private func trimUnpinned() {
         let partition = ClipboardHistory.trimmingUnpinned(entries, maxEntries: maxEntries)
         guard !partition.removed.isEmpty else { return }
-        removeImageFiles(of: partition.removed)
         entries = partition.kept
+        removeUnreferencedImageFiles(of: partition.removed)
     }
 
     // MARK: - Actions
@@ -119,18 +185,17 @@ final class ClipboardStore: ObservableObject {
     }
 
     func delete(_ entry: ClipboardEntry) {
-        if entry.type == .image, let fn = entry.imageFileName {
-            try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fn))
-        }
+        let removed = entries.filter { $0.id == entry.id }
         entries.removeAll { $0.id == entry.id }
+        removeUnreferencedImageFiles(of: removed)
         save()
         syncToiCloud()
     }
 
     func clear() {
         let partition = ClipboardHistory.clearingUnpinned(entries)
-        removeImageFiles(of: partition.removed)
         entries = partition.kept
+        removeUnreferencedImageFiles(of: partition.removed)
         save()
         syncToiCloud()
     }
@@ -138,10 +203,33 @@ final class ClipboardStore: ObservableObject {
     // MARK: - Image loading
 
     func loadImage(for entry: ClipboardEntry) async -> NSImage? {
-        guard entry.type == .image, let fn = entry.imageFileName else { return nil }
-        let url = imagesDir.appendingPathComponent(fn)
+        guard entry.type == .image,
+            let fileName = entry.imageFileName ?? entry.originalImageFileName,
+            ImageStorage.isSafeFileName(fileName)
+        else { return nil }
+        let url = imagesDir.appendingPathComponent(fileName)
         return await Task.detached(priority: .userInitiated) {
             NSImage(contentsOf: url)
+        }.value
+    }
+
+    func loadPasteImage(for entry: ClipboardEntry) async -> (data: Data, type: NSPasteboard.PasteboardType)? {
+        guard entry.type == .image else { return nil }
+        var candidates: [(String, NSPasteboard.PasteboardType)] = []
+        if let original = entry.originalImageFileName, let type = entry.originalImageType {
+            candidates.append((original, NSPasteboard.PasteboardType(type)))
+        }
+        if let thumbnail = entry.imageFileName {
+            candidates.append((thumbnail, .png))
+        }
+        let directory = imagesDir
+        return await Task.detached(priority: .userInitiated) {
+            for (fileName, type) in candidates where ImageStorage.isSafeFileName(fileName) {
+                if let data = try? Data(contentsOf: directory.appendingPathComponent(fileName)) {
+                    return (data, type)
+                }
+            }
+            return nil
         }.value
     }
 
@@ -219,7 +307,7 @@ final class ClipboardStore: ObservableObject {
         localWritesAllowed = result.allowsOverwrite
         switch result {
         case .missing, .loaded:
-            break
+            removeOrphanedImageFiles()
         case .corrupt(let backup, let decodeError):
             Self.logger.error(
                 "history.json could not be decoded (\(decodeError.localizedDescription, privacy: .public)); backed up to \(backup.lastPathComponent, privacy: .public)"
@@ -244,10 +332,28 @@ final class ClipboardStore: ObservableObject {
 
     // MARK: - Helpers
 
-    private func removeImageFiles(of removed: [ClipboardEntry]) {
-        for entry in removed where entry.type == .image {
-            guard let fileName = entry.imageFileName else { continue }
-            try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fileName))
+    private func removeUnreferencedImageFiles(of removed: [ClipboardEntry]) {
+        for fileName in ImageStorage.unreferencedFileNames(of: removed, remaining: entries) {
+            do {
+                try FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fileName))
+            } catch CocoaError.fileNoSuchFile {
+                continue
+            } catch {
+                Self.logger.error(
+                    "Failed to remove image file \(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+    }
+
+    private func removeOrphanedImageFiles() {
+        do {
+            let removed = try ImageStorage.removeOrphanedFiles(in: imagesDir, keeping: entries)
+            if !removed.isEmpty {
+                Self.logger.info("Removed \(removed.count) orphaned image files")
+            }
+        } catch {
+            Self.logger.error("Failed to clean orphaned images: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

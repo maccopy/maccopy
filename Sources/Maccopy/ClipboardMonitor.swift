@@ -1,4 +1,5 @@
 import AppKit
+import MaccopyCore
 
 final class ClipboardMonitor {
     private var timer: Timer?
@@ -38,7 +39,10 @@ final class ClipboardMonitor {
             if let image = NSImage(pasteboard: pb) {
                 // Only capture if no string representation (avoid capturing icons from file copy)
                 if pb.string(forType: .string) == nil {
-                    store.addImage(image)
+                    let availableTypes = pb.types?.map(\.rawValue) ?? []
+                    let originalType = ImageFormat.preferredType(among: availableTypes)
+                    let originalData = originalType.flatMap { pb.data(forType: NSPasteboard.PasteboardType($0)) }
+                    store.addImage(image, originalData: originalData, originalType: originalType)
                     return
                 }
             }

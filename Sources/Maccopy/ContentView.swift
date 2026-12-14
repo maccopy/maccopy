@@ -23,6 +23,9 @@ struct ContentView: View {
             if updater.updateAvailable {
                 updateBanner
             }
+            if let warning = store.imageSaveWarning {
+                imageSaveWarningBanner(warning)
+            }
             Divider().opacity(0.3)
             itemList
             if let entry = selectedEntry, shouldShowPreview(entry) {
@@ -375,6 +378,31 @@ struct ContentView: View {
                             .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
                     )
             )
+    }
+
+    private func imageSaveWarningBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button {
+                store.dismissImageSaveWarning()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tertiary)
+            .accessibilityLabel("Dismiss warning")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.08))
     }
 
     private var countLabel: String {
