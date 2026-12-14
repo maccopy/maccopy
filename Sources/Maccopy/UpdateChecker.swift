@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import MaccopyCore
 
 struct GitHubAsset: Codable {
     let name: String
@@ -43,7 +44,7 @@ struct GitHubRelease: Codable {
     }
 
     var versionDisplay: String {
-        tagName.trimmingCharacters(in: .init(charactersIn: "v"))
+        VersionComparison.normalized(tagName)
     }
 }
 
@@ -196,7 +197,6 @@ final class UpdateChecker: ObservableObject {
     }
 
     private func isNewer(_ tag: String) -> Bool {
-        let remote = tag.trimmingCharacters(in: .init(charactersIn: "v"))
-        return remote.compare(Self.currentVersion, options: .numeric) == .orderedDescending
+        VersionComparison.isNewer(tag, than: Self.currentVersion)
     }
 }

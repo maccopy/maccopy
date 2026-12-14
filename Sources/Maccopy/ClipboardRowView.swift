@@ -1,4 +1,5 @@
 import SwiftUI
+import MaccopyCore
 
 struct ClipboardRowView: View {
     let entry: ClipboardEntry

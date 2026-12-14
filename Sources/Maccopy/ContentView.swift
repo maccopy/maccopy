@@ -1,4 +1,5 @@
 import SwiftUI
+import MaccopyCore
 
 struct ContentView: View {
     @ObservedObject private var store: ClipboardStore = .shared

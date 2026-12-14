@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MaccopyCore
 
 @MainActor
 final class ClipboardStore: ObservableObject {
@@ -9,9 +10,7 @@ final class ClipboardStore: ObservableObject {
     @Published var searchQuery: String = ""
 
     var filtered: [ClipboardEntry] {
-        let sorted = pinnedFirst(entries)
-        guard !searchQuery.isEmpty else { return sorted }
-        return sorted.filter { $0.searchableText.localizedCaseInsensitiveContains(searchQuery) }
+        ClipboardHistory.filtered(entries, matching: searchQuery)
     }
 
     var onPaste: ((ClipboardEntry) -> Void)?
@@ -34,10 +33,8 @@ final class ClipboardStore: ObservableObject {
     // MARK: - Add
 
     func addText(_ content: String) {
-        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let topUnpinned = entries.first { !$0.isPinned }
-        guard topUnpinned?.text != content else { return }
-        entries.removeAll { $0.type == .text && $0.text == content && !$0.isPinned }
+        guard ClipboardHistory.shouldAddText(content, to: entries) else { return }
+        entries = ClipboardHistory.removingUnpinnedTextDuplicates(of: content, from: entries)
         let entry = ClipboardEntry.makeText(content)
         insert(entry)
         if entry.isURL {
@@ -70,10 +67,7 @@ final class ClipboardStore: ObservableObject {
     }
 
     func addFile(_ url: URL) {
-        guard
-            entries.first(where: { $0.type == .file && $0.fileURLString == url.absoluteString })
-                == nil
-        else { return }
+        guard !ClipboardHistory.containsFile(url, in: entries) else { return }
         insert(.makeFile(url: url))
     }
 
@@ -85,14 +79,10 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func trimUnpinned() {
-        var unpinned = entries.filter { !$0.isPinned }
-        while unpinned.count > maxEntries {
-            let victim = unpinned.removeLast()
-            if victim.type == .image, let fn = victim.imageFileName {
-                try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fn))
-            }
-            entries.removeAll { $0.id == victim.id }
-        }
+        let partition = ClipboardHistory.trimmingUnpinned(entries, maxEntries: maxEntries)
+        guard !partition.removed.isEmpty else { return }
+        removeImageFiles(of: partition.removed)
+        entries = partition.kept
     }
 
     // MARK: - Actions
@@ -102,8 +92,8 @@ final class ClipboardStore: ObservableObject {
     }
 
     func togglePin(_ entry: ClipboardEntry) {
-        guard let idx = entries.firstIndex(where: { $0.id == entry.id }) else { return }
-        entries[idx].isPinned.toggle()
+        guard let updated = ClipboardHistory.togglingPin(of: entry.id, in: entries) else { return }
+        entries = updated
         save()
     }
 
@@ -117,13 +107,9 @@ final class ClipboardStore: ObservableObject {
     }
 
     func clear() {
-        let pinned = entries.filter { $0.isPinned }
-        for e in entries.filter({ !$0.isPinned }) {
-            if e.type == .image, let fn = e.imageFileName {
-                try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fn))
-            }
-        }
-        entries = pinned
+        let partition = ClipboardHistory.clearingUnpinned(entries)
+        removeImageFiles(of: partition.removed)
+        entries = partition.kept
         save()
         syncToiCloud()
     }
@@ -173,7 +159,10 @@ final class ClipboardStore: ObservableObject {
 
     // MARK: - Helpers
 
-    private func pinnedFirst(_ list: [ClipboardEntry]) -> [ClipboardEntry] {
-        list.filter { $0.isPinned } + list.filter { !$0.isPinned }
+    private func removeImageFiles(of removed: [ClipboardEntry]) {
+        for entry in removed where entry.type == .image {
+            guard let fileName = entry.imageFileName else { continue }
+            try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(fileName))
+        }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import MaccopyCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

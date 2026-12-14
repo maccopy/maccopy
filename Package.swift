@@ -5,13 +5,23 @@ let package = Package(
     name: "Maccopy",
     platforms: [.macOS(.v14)],
     targets: [
+        .target(
+            name: "MaccopyCore",
+            path: "Sources/MaccopyCore"
+        ),
         .executableTarget(
             name: "Maccopy",
+            dependencies: ["MaccopyCore"],
             path: "Sources/Maccopy",
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
             ]
-        )
+        ),
+        .testTarget(
+            name: "MaccopyCoreTests",
+            dependencies: ["MaccopyCore"],
+            path: "Tests/MaccopyCoreTests"
+        ),
     ]
 )
