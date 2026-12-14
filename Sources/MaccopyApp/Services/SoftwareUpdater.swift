@@ -4,7 +4,6 @@ import Sparkle
 
 @MainActor
 final class SoftwareUpdater: NSObject, ObservableObject {
-    static let shared = SoftwareUpdater()
 
     let availability: UpdateAvailability
     let currentVersion: String
@@ -24,7 +23,7 @@ final class SoftwareUpdater: NSObject, ObservableObject {
     private var canCheckObservation: NSKeyValueObservation?
     private var automaticChecksObservation: NSKeyValueObservation?
 
-    private override init() {
+    override init() {
         let info = Bundle.main.infoDictionary
         availability = UpdateConfiguration.availability(infoDictionary: info)
         currentVersion = AppVersion.display(infoDictionary: info)

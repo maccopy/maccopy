@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct ExcludedAppsSection: View {
-    @ObservedObject var prefs: PreferencesManager
+    @EnvironmentObject private var prefs: PreferencesManager
     @State private var newBundleIdentifier = ""
     @State private var showInvalidEntry = false
 
@@ -15,7 +15,7 @@ struct ExcludedAppsSection: View {
             if prefs.excludedAppBundleIdentifiers.isEmpty {
                 Text("No excluded apps.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
 
             ForEach(prefs.excludedAppBundleIdentifiers, id: \.self) { bundleIdentifier in
@@ -25,7 +25,7 @@ struct ExcludedAppsSection: View {
                             .font(.system(size: 12))
                         Text(bundleIdentifier)
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button {
@@ -65,7 +65,7 @@ struct ExcludedAppsSection: View {
                     .controlSize(.small)
             }
         } header: {
-            Text("Privacy")
+            Text("Excluded apps")
         }
     }
 

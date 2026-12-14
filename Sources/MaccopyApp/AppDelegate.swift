@@ -1,76 +1,95 @@
 import AppKit
+import Combine
 import MaccopyCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static weak var shared: AppDelegate?
-
+    private let preferences: PreferencesManager
+    private let store: ClipboardStore
+    private let monitor: ClipboardMonitor
+    private let updater = SoftwareUpdater()
+    private lazy var settingsWindow = SettingsWindowController(
+        preferences: preferences,
+        store: store,
+        updater: updater,
+        openSetupWizard: { [weak self] in self?.setupWizard.show() }
+    )
+    private lazy var setupWizard = SetupWizardWindowController(preferences: preferences)
+    private lazy var popover = PopoverController(
+        store: store,
+        preferences: preferences,
+        openSettings: { [weak self] in self?.openSettings() }
+    )
     private var statusItem: NSStatusItem!
-    private let popover = PopoverController()
-    private let monitor = ClipboardMonitor()
     private var hotkey: HotkeyManager!
+    private var subscriptions: Set<AnyCancellable> = []
+
+    override init() {
+        let preferences = PreferencesManager()
+        let store = ClipboardStore(preferences: preferences)
+        self.preferences = preferences
+        self.store = store
+        monitor = ClipboardMonitor(store: store, preferences: preferences)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        AppDelegate.shared = self
         setupStatusItem()
-
-        popover.setup { [weak self] entry in
-            self?.performPaste(entry)
-        }
-
+        store.onPaste = { [weak self] entry in self?.performPaste(entry) }
         monitor.start()
 
-        let combo = PreferencesManager.shared.hotkey
-        hotkey = HotkeyManager(combo: combo) { [weak self] in self?.togglePopover() }
+        hotkey = HotkeyManager(combo: preferences.hotkey) { [weak self] in self?.togglePopover() }
         hotkey.register()
 
-        // Register with TCC on every launch so the app appears in Privacy panes.
-        // These calls are safe to repeat — they only prompt once per permission state.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            // Accessibility: needed for CGEvent paste simulation
             if !PermissionRequester.accessibilityGranted {
                 PermissionRequester.requestAccessibility()
             }
-            // Input Monitoring: needed for global hotkey
             if !PermissionRequester.inputMonitoringGranted {
                 PermissionRequester.requestInputMonitoring()
             }
         }
 
-        if !PreferencesManager.shared.hasCompletedSetup {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                SetupWizardWindowController.show()
+        if !preferences.hasCompletedSetup {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                self?.setupWizard.show()
             }
         }
 
-        PreferencesManager.shared.applyAppearance()
+        preferences.applyTheme()
+        observePreferences()
 
         UserDefaults.standard.removeObject(forKey: "pendingChangelog")
-        SoftwareUpdater.shared.start()
+        updater.start()
     }
 
-    // MARK: - Status Bar
+    private func observePreferences() {
+        preferences.$statusBarIconStyle
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] style in self?.updateStatusBarIcon(style) }
+            .store(in: &subscriptions)
+    }
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = statusItem.button else { return }
-        updateStatusBarIcon()
+        updateStatusBarIcon(preferences.statusBarIconStyle)
+        button.setAccessibilityLabel("Maccopy")
         button.action = #selector(handleStatusClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.target = self
     }
 
-    func updateStatusBarIcon() {
-        guard let button = statusItem.button else { return }
-        let style = PreferencesManager.shared.statusBarIconStyle
+    private func updateStatusBarIcon(_ style: StatusBarIconStyle) {
+        guard let button = statusItem?.button else { return }
         if style == .maccopy {
             button.image = makeMaccopyStatusIcon()
         } else {
-            let img = NSImage(systemSymbolName: style.symbolName, accessibilityDescription: "Maccopy")
-            img?.isTemplate = true
-            button.image = img
+            let image = NSImage(systemSymbolName: style.symbolName, accessibilityDescription: "Maccopy")
+            image?.isTemplate = true
+            button.image = image
         }
-        // Force white icon regardless of system theme
         button.appearance = NSAppearance(named: .darkAqua)
     }
 
@@ -127,26 +146,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handleStatusClick(_ sender: NSStatusBarButton) {
         guard let event = NSApp.currentEvent else { return }
         if event.type == .rightMouseUp {
-            showContextMenu(sender)
+            showContextMenu()
         } else {
             togglePopover()
         }
     }
 
-    private func showContextMenu(_ button: NSStatusBarButton) {
+    private func showContextMenu() {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        let hotDisplay = PreferencesManager.shared.hotkey.displayString
-        let open = NSMenuItem(title: "Open History  (\(hotDisplay))", action: #selector(togglePopover), keyEquivalent: "")
+        let open = NSMenuItem(
+            title: "Open History  (\(preferences.hotkey.displayString))",
+            action: #selector(togglePopover),
+            keyEquivalent: ""
+        )
         open.target = self
         menu.addItem(open)
         menu.addItem(.separator())
 
-        let prefsItem = NSMenuItem(title: "Preferences…", action: #selector(openPreferencesAction), keyEquivalent: ",")
-        prefsItem.keyEquivalentModifierMask = .command
-        prefsItem.target = self
-        menu.addItem(prefsItem)
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsAction), keyEquivalent: ",")
+        settingsItem.keyEquivalentModifierMask = .command
+        settingsItem.target = self
+        menu.addItem(settingsItem)
 
         let wizardItem = NSMenuItem(title: "Setup Wizard…", action: #selector(openWizardAction), keyEquivalent: "")
         wizardItem.target = self
@@ -154,8 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let updatesItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdatesAction), keyEquivalent: "")
         updatesItem.target = self
-        updatesItem.isEnabled = SoftwareUpdater.shared.canCheckForUpdates
-        updatesItem.toolTip = SoftwareUpdater.shared.unavailableMessage
+        updatesItem.isEnabled = updater.canCheckForUpdates
+        updatesItem.toolTip = updater.unavailableMessage
         menu.addItem(updatesItem)
         menu.addItem(.separator())
 
@@ -171,8 +193,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = nil
     }
 
-    // MARK: - Actions
-
     @objc func togglePopover() {
         guard let button = statusItem.button else { return }
         if popover.isShown {
@@ -183,54 +203,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func openPreferencesAction() { openPreferences() }
+    @objc private func openSettingsAction() { openSettings() }
 
-    func openPreferences() {
+    private func openSettings() {
         popover.close()
-        PreferencesWindowController.show()
+        settingsWindow.show()
     }
 
     @objc private func openWizardAction() {
         popover.close()
-        SetupWizardWindowController.show()
+        setupWizard.show()
     }
 
     @objc private func checkForUpdatesAction() {
         popover.close()
-        SoftwareUpdater.shared.checkForUpdates()
+        updater.checkForUpdates()
     }
 
     @objc private func clearHistoryAction() {
-        ClipboardStore.shared.clear()
+        store.clear()
     }
-
-    // MARK: - Paste
 
     private func performPaste(_ entry: ClipboardEntry) {
         if entry.type == .image {
             Task {
-                let pb = NSPasteboard.general
-                pb.clearContents()
-                if let image = await ClipboardStore.shared.loadPasteImage(for: entry) {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                if let image = await store.loadPasteImage(for: entry) {
                     let item = NSPasteboardItem()
                     item.setData(image.data, forType: image.type)
                     if image.type != .tiff, let tiff = NSImage(data: image.data)?.tiffRepresentation {
                         item.setData(tiff, forType: .tiff)
                     }
-                    pb.writeObjects([item])
+                    pasteboard.writeObjects([item])
                 }
-                await MainActor.run { triggerPaste() }
+                triggerPaste()
             }
             return
         }
 
-        let pb = NSPasteboard.general
-        pb.clearContents()
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
         switch entry.type {
         case .text:
-            if let text = entry.text { pb.setString(text, forType: .string) }
+            if let text = entry.text { pasteboard.setString(text, forType: .string) }
         case .file:
-            if let url = entry.fileURL { pb.writeObjects([url as NSURL]) }
+            if let url = entry.fileURL { pasteboard.writeObjects([url as NSURL]) }
         case .image:
             break
         }
@@ -241,9 +259,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.close()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             guard
-                let src = CGEventSource(stateID: .hidSystemState),
-                let down = CGEvent(keyboardEventSource: src, virtualKey: 0x09, keyDown: true),
-                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x09, keyDown: false)
+                let source = CGEventSource(stateID: .hidSystemState),
+                let down = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true),
+                let up = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
             else { return }
             down.flags = .maskCommand
             up.flags = .maskCommand
@@ -255,6 +273,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         monitor.stop()
         hotkey.unregister()
-        ClipboardStore.shared.flushPendingWrites()
+        store.flushPendingWrites()
     }
 }
