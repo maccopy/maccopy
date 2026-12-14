@@ -1,6 +1,13 @@
 import AppKit
+import MaccopyCore
 
 final class ClipboardMonitor {
+    private enum CapturedContent {
+        case files([URL])
+        case image(NSImage)
+        case text(String)
+    }
+
     private var timer: Timer?
     private var lastChangeCount: Int = -1
 
@@ -19,34 +26,57 @@ final class ClipboardMonitor {
 
     private func poll() {
         let pb = NSPasteboard.general
-        guard pb.changeCount != lastChangeCount else { return }
-        lastChangeCount = pb.changeCount
+        let changeCount = pb.changeCount
+        guard changeCount != lastChangeCount else { return }
+        lastChangeCount = changeCount
+
+        let types = pb.types?.map(\.rawValue) ?? []
+        let frontmostBundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
 
         Task { @MainActor in
+            let decision = PreferencesManager.shared.capturePolicy.decide(
+                types: types,
+                frontmostBundleIdentifier: frontmostBundleIdentifier
+            )
+            guard decision == .accept,
+                pb.changeCount == changeCount,
+                let content = Self.readContent(from: pb),
+                pb.changeCount == changeCount
+            else { return }
+
             let store = ClipboardStore.shared
-
-            // File URLs take priority
-            if let urls = pb.readObjects(
-                forClasses: [NSURL.self],
-                options: [.urlReadingFileURLsOnly: true]
-            ) as? [URL], !urls.isEmpty {
+            switch content {
+            case .files(let urls):
                 for url in urls { store.addFile(url) }
-                return
-            }
-
-            // Images next
-            if let image = NSImage(pasteboard: pb) {
-                // Only capture if no string representation (avoid capturing icons from file copy)
-                if pb.string(forType: .string) == nil {
-                    store.addImage(image)
-                    return
-                }
-            }
-
-            // Fall through to text
-            if let text = pb.string(forType: .string) {
+            case .image(let image):
+                store.addImage(image)
+            case .text(let text):
                 store.addText(text)
             }
         }
+    }
+
+    private static func readContent(from pb: NSPasteboard) -> CapturedContent? {
+        // File URLs take priority
+        if let urls = pb.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+
+        // Images next
+        if let image = NSImage(pasteboard: pb) {
+            // Only capture if no string representation (avoid capturing icons from file copy)
+            if pb.string(forType: .string) == nil {
+                return .image(image)
+            }
+        }
+
+        // Fall through to text
+        if let text = pb.string(forType: .string) {
+            return .text(text)
+        }
+        return nil
     }
 }
