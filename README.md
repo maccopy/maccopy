@@ -65,7 +65,7 @@ Tries to download a pre-built binary first. Falls back to building from source (
 | 🎨 | **Accent colors** | 9 color themes: Blue, Purple, Indigo, Pink, Orange, Mint, Teal, Green, Red |
 | 🌗 | **Appearance** | System / Light / Dark theme, glass/blur toggle, overlay opacity, row density |
 | 🖱 | **Right-click menu** | Context menu on every row: Paste, Copy, Pin, Delete |
-| 🔔 | **Auto-updates** | Detects + installs updates automatically; shows changelog popup after relaunch |
+| 🔔 | **Auto-updates** | Sparkle 2 with EdDSA-signed archives and appcast; installs only after you confirm |
 | ☁️ | **iCloud sync** | Syncs text history to iCloud Drive |
 | ⚙️ | **Preferences** | Hotkey, history limit, appearance, update settings |
 | 🧙 | **Setup Wizard** | 5-step onboarding for permissions and first-time config |
@@ -109,7 +109,7 @@ Open via footer → **Preferences** or right-click the menu bar icon → **Prefe
 | **Show character count** | Char count / domain for URLs |
 | **Launch at login** | LaunchAgent toggle |
 | **iCloud sync** | Writes text history to iCloud Drive |
-| **Auto-check updates** | Checks GitHub Releases on launch (once per day) |
+| **Auto-check updates** | Sparkle checks the signed appcast once per day (asks for permission first) |
 
 ---
 
@@ -208,8 +208,8 @@ clipboard-manager/
 │   ├── PreferencesManager.swift    UserDefaults-backed settings + AccentColorTheme
 │   ├── PermissionRequester.swift   Accessibility + Input Monitoring TCC
 │   ├── PopoverController.swift     NSPopover lifecycle + window transparency
-│   ├── UpdateChecker.swift         GitHub Releases API — auto-update + changelog
-│   ├── ContentView.swift           SwiftUI root — search, list, preview, update banner
+│   ├── SoftwareUpdater.swift       Sparkle 2 wrapper — consent-based, EdDSA-verified updates
+│   ├── ContentView.swift           SwiftUI root — search, list, preview
 │   ├── ClipboardRowView.swift      row — preview, thumbnail, action buttons, context menu
 │   ├── LinkPreviewFetcher.swift    async URL metadata + favicon fetcher
 │   ├── SetupWizardView.swift       5-step onboarding
@@ -251,13 +251,12 @@ AppDelegate.performPaste(_:)
       ├── popover.close()   ← previous app regains focus
       └── 150 ms later: CGEvent(V, .maskCommand) → cghidEventTap
 
-Update check (on launch, once per day)
+Update check (Sparkle 2, once per day after the user opts in, or "Check for Updates…")
       │
-UpdateChecker.check()
-      ├── fetches GitHub Releases API
-      ├── compares semver tags
-      └── if newer: auto-downloads ZIP → extracts → shell script replaces .app → relaunch
-                              │
-                        on next launch: reads UserDefaults("pendingChangelog")
-                              └── shows Changelog window with release notes
+SoftwareUpdater (SPUStandardUpdaterController)
+      ├── fetches releases/latest/download/appcast.xml (HTTPS, EdDSA-signed feed)
+      ├── shows the update dialog — nothing installs without the user's confirmation
+      └── downloads the ZIP, verifies its EdDSA signature against SUPublicEDKey,
+          then Sparkle's installer replaces the .app and relaunches
+Builds without SUPublicEDKey (source builds, placeholder key) keep updates disabled.
 ```

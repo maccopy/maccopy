@@ -19,6 +19,9 @@ OUTPUT_DIR="${1:-$ROOT_DIR}"
 APP_NAME="Maccopy"
 BUNDLE_ID="com.maccopy.maccopy"
 VERSION="${RELEASE_VERSION:-1.0.0}"
+SPARKLE_FEED_URL="https://github.com/maccopy/maccopy/releases/latest/download/appcast.xml"
+SPARKLE_KEY_PLACEHOLDER="REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY"
+SPARKLE_PUBLIC_ED_KEY="$(tr -d '[:space:]' < "$SCRIPT_DIR/sparkle_public_ed_key.txt")"
 VOLUME_NAME="Maccopy $VERSION"
 DMG_PATH="$OUTPUT_DIR/Maccopy-${VERSION}.dmg"
 
@@ -31,6 +34,13 @@ step() { echo; echo "${BOLD}${BLUE}▶ $*${RESET}"; }
 ok()   { echo "  ${GREEN}✓${RESET}  $*"; }
 fail() { echo "  ${RED}✗${RESET}  $*" >&2; exit 1; }
 
+[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || fail "RELEASE_VERSION must look like 1.2.3 (got '$VERSION')"
+if [[ "$SPARKLE_PUBLIC_ED_KEY" == "$SPARKLE_KEY_PLACEHOLDER" ]]; then
+    echo "  ${RED}!${RESET}  Scripts/sparkle_public_ed_key.txt still holds the placeholder: auto-update will be disabled in this build"
+elif [[ ! "$SPARKLE_PUBLIC_ED_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+    fail "Scripts/sparkle_public_ed_key.txt must hold the base64 EdDSA public key printed by generate_keys"
+fi
+
 # ── 1. Build .app bundle ──────────────────────────────────────────────────────
 step "Building release binary"
 cd "$ROOT_DIR"
@@ -41,9 +51,12 @@ ok "Binary built"
 
 step "Bundling .app"
 rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$APP_BUNDLE/Contents/Frameworks"
 cp "$BINARY" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+[[ -d ".build/release/Sparkle.framework" ]] || fail "Sparkle.framework not found in .build/release"
+ditto ".build/release/Sparkle.framework" "$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
+ok "Sparkle.framework embedded"
 
 ICON_PATH="$BUILD_DIR/AppIcon.icns"
 swift "$ROOT_DIR/Scripts/make_icon.swift" "$ICON_PATH" 2>/dev/null && \
@@ -70,6 +83,12 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
   <string>Needed to simulate ⌘V and paste items into other apps.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Maccopy uses Apple Events to paste clipboard content.</string>
+  <key>SUFeedURL</key>                  <string>$SPARKLE_FEED_URL</string>
+  <key>SUPublicEDKey</key>              <string>$SPARKLE_PUBLIC_ED_KEY</string>
+  <key>SURequireSignedFeed</key>        <true/>
+  <key>SUVerifyUpdateBeforeExtraction</key> <true/>
+  <key>SUAllowsAutomaticUpdates</key>   <false/>
+  <key>SUAutomaticallyUpdate</key>      <false/>
 </dict></plist>
 PLIST
 

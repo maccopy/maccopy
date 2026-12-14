@@ -9,7 +9,6 @@
 #   - swift, hdiutil, pkgbuild, productbuild available (Xcode CLT)
 #
 # What it does:
-#   1. Bumps version in UpdateChecker.swift
 #   2. Builds the release binary and .app bundle
 #   3. Creates Maccopy-<version>.dmg  (for direct download)
 #   4. Creates Maccopy.zip            (for Homebrew cask)
@@ -34,11 +33,7 @@ GREEN=$'\033[0;32m'; BLUE=$'\033[0;34m'
 step() { echo; echo "${BOLD}${BLUE}▶ $*${RESET}"; }
 ok()   { echo "  ${GREEN}✓${RESET}  $*"; }
 
-# ── 1. Bump version in source ─────────────────────────────────────────────────
-step "Bumping version to $VERSION"
-CHECKER="Sources/Maccopy/UpdateChecker.swift"
-sed -i '' "s/static let currentVersion = \"[^\"]*\"/static let currentVersion = \"$VERSION\"/" "$CHECKER"
-ok "UpdateChecker.swift → $VERSION"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.2.3" >&2; exit 1; }
 
 # ── 2. Build DMG ─────────────────────────────────────────────────────────────
 step "Building release"
@@ -51,19 +46,14 @@ ok "DMG: $(du -sh "$DMG_PATH" | cut -f1)"
 step "Creating Maccopy.zip"
 ZIP_PATH="$ROOT_DIR/Maccopy.zip"
 rm -f "$ZIP_PATH"
-cd .build/bundle
-zip -r "$ZIP_PATH" Maccopy.app --quiet
-cd "$ROOT_DIR"
+ditto -c -k --sequesterRsrc --keepParent .build/bundle/Maccopy.app "$ZIP_PATH"
 ok "ZIP: $(du -sh "$ZIP_PATH" | cut -f1)"
 
 # ── 4. Compute SHA256 ─────────────────────────────────────────────────────────
 SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
 ok "SHA256: $SHA256"
 
-# ── 5. Commit version bump + tag ─────────────────────────────────────────────
-step "Committing and tagging v$VERSION"
-git add "$CHECKER"
-git commit -m "chore: release v$VERSION" || ok "(nothing new to commit)"
+step "Tagging v$VERSION"
 git tag -f "v$VERSION"
 ok "Tagged v$VERSION"
 

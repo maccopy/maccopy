@@ -22,33 +22,39 @@ jobs:
 
       - name: Parse version from tag
         id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Patch version in UpdateChecker.swift
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          sed -i '' \
-            "s/static let currentVersion = \".*\"/static let currentVersion = \"$VERSION\"/" \
-            Sources/Maccopy/UpdateChecker.swift
+          VERSION="${TAG_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must look like v1.2.3 (got '$TAG_NAME')"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build DMG
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           bash Scripts/make_dmg.sh .
-          echo "DMG: $(du -sh Maccopy-${{ steps.version.outputs.version }}.dmg | cut -f1)"
+          echo "DMG: $(du -sh "Maccopy-$RELEASE_VERSION.dmg" | cut -f1)"
 
       - name: Copy pkg to root for upload
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: cp .build/Maccopy-$VERSION.pkg Maccopy-$VERSION.pkg
+        run: cp ".build/Maccopy-$VERSION.pkg" "Maccopy-$VERSION.pkg"
 
-      - name: Create ZIP (app-only alternative)
+      - name: Create ZIP (app-only alternative, Sparkle update archive)
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          cd .build/bundle
-          zip -r --symlinks "../../Maccopy-$VERSION.zip" Maccopy.app
+        run: ditto -c -k --sequesterRsrc --keepParent .build/bundle/Maccopy.app "Maccopy-$VERSION.zip"
+
+      - name: Sign update and generate appcast
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: bash Scripts/make_appcast.sh "$VERSION" "Maccopy-$VERSION.zip" appcast.xml
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -57,7 +63,9 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          fail_on_unmatched_files: false
           files: |
             Maccopy-${{ steps.version.outputs.version }}.pkg
             Maccopy-${{ steps.version.outputs.version }}.dmg
             Maccopy-${{ steps.version.outputs.version }}.zip
+            appcast.xml
