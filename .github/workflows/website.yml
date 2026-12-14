@@ -25,12 +25,29 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: website/package-lock.json
 
+      - name: Require a release with SHA256SUMS
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_json="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets)"
+          tag="$(jq -r '.tagName' <<<"$release_json")"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Latest release tag '$tag' is not vX.Y.Z"
+            exit 1
+          fi
+          if ! jq -e '.assets[] | select(.name == "SHA256SUMS")' <<<"$release_json" >/dev/null; then
+            echo "::error::Release $tag has no SHA256SUMS asset; the install commands on the site would fail. Publish a release with SHA256SUMS first."
+            exit 1
+          fi
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
-        run: npm install
+        run: npm ci
         working-directory: website
 
       - name: Build
@@ -38,6 +55,7 @@ jobs:
         working-directory: website
         env:
           NEXT_PUBLIC_BASE_PATH: "/maccopy"
+          NEXT_PUBLIC_RELEASE_VERSION: ${{ steps.release.outputs.version }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
