@@ -227,6 +227,8 @@ final class PreferencesManager: ObservableObject {
     // Updates
     @Published var autoCheckUpdates: Bool { didSet { save() } }
 
+    @Published var linkPreviewsEnabled: Bool { didSet { save() } }
+
     private init() {
         if let data = defaults.data(forKey: "hotkey"),
             let combo = try? JSONDecoder().decode(KeyCombo.self, from: data)
@@ -309,6 +311,8 @@ final class PreferencesManager: ObservableObject {
 
         // Updates
         autoCheckUpdates = defaults.object(forKey: "autoCheckUpdates") as? Bool ?? true
+
+        linkPreviewsEnabled = defaults.object(forKey: "linkPreviewsEnabled") as? Bool ?? false
     }
 
     private func save() {
@@ -336,6 +340,7 @@ final class PreferencesManager: ObservableObject {
         defaults.set(statusBarIconStyle.rawValue, forKey: "statusBarIconStyle")
         defaults.set(searchBarStyle.rawValue, forKey: "searchBarStyle")
         defaults.set(autoCheckUpdates, forKey: "autoCheckUpdates")
+        defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled")
     }
 
     func applyAppearance() {

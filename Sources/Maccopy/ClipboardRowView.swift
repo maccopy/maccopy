@@ -70,12 +70,15 @@ struct ClipboardRowView: View {
                 thumbnailImage = await ClipboardStore.shared.loadImage(for: entry)
             }
         }
-        .task(id: entry.linkPreview?.faviconURL) {
-            guard entry.isURL, let urlStr = entry.linkPreview?.faviconURL else { return }
+        .task(id: "\(prefs.linkPreviewsEnabled)|\(entry.linkPreview?.faviconURL ?? "")") {
+            guard prefs.linkPreviewsEnabled, entry.isURL, let urlStr = entry.linkPreview?.faviconURL else {
+                faviconImage = nil
+                return
+            }
             faviconImage = await loadFaviconImage(from: urlStr)
         }
-        .task(id: entry.isURL && entry.linkPreview == nil) {
-            guard entry.isURL, entry.linkPreview == nil,
+        .task(id: prefs.linkPreviewsEnabled && entry.isURL && entry.linkPreview == nil) {
+            guard prefs.linkPreviewsEnabled, entry.isURL, entry.linkPreview == nil,
                 let urlStr = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines)
             else { return }
             guard let preview = await LinkPreviewFetcher.shared.fetch(urlString: urlStr) else {
