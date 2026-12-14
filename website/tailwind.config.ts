@@ -1,52 +1,42 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
+
+const pinnedTo = (scheme: "light" | "dark") => `:has(> head > meta[name="color-scheme"][content="${scheme}"])`;
+
+const colorSchemeVariants = plugin(({ addVariant }) => {
+  addVariant("scheme-dark", [
+    `@media (prefers-color-scheme: dark) { :root:not(${pinnedTo("light")}) & }`,
+    `:root${pinnedTo("dark")} &`,
+  ]);
+  addVariant("scheme-light", [
+    `@media (prefers-color-scheme: light) { :root:not(${pinnedTo("dark")}) & }`,
+    `:root${pinnedTo("light")} &`,
+  ]);
+});
 
 const config: Config = {
-  darkMode: "class",
-  content: [
-    "./app/**/*.{ts,tsx}",
-    "./components/**/*.{ts,tsx}",
-  ],
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        swift: {
-          red:    "#F05138",
-          orange: "#FF9500",
-          coral:  "#FF6B35",
-        },
+        paper: "var(--paper)",
+        "paper-raised": "var(--paper-raised)",
+        ink: "var(--ink)",
+        graphite: "var(--graphite)",
+        rule: "var(--rule)",
+        highlight: "var(--highlight)",
+        "highlight-ink": "var(--highlight-ink)",
+        "highlight-edge": "var(--highlight-edge)",
+        select: "var(--select)",
       },
       fontFamily: {
-        sans: [
-          "-apple-system",
-          "BlinkMacSystemFont",
-          '"SF Pro Display"',
-          '"Segoe UI"',
-          "sans-serif",
-        ],
-        mono: [
-          '"SF Mono"',
-          '"JetBrains Mono"',
-          "Menlo",
-          "monospace",
-        ],
-      },
-      backgroundImage: {
-        "swift-gradient": "linear-gradient(135deg, #FF6B35 0%, #F05138 50%, #C0392B 100%)",
-        "hero-glow":
-          "radial-gradient(ellipse 80% 60% at 50% -10%, rgba(240,81,56,0.18) 0%, transparent 70%)",
-      },
-      animation: {
-        "fade-up": "fadeUp 0.6s ease both",
-      },
-      keyframes: {
-        fadeUp: {
-          "0%": { opacity: "0", transform: "translateY(20px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
+        code: ["var(--font-code)", "ui-monospace", "monospace"],
+        system: ["-apple-system", "BlinkMacSystemFont", '"SF Pro Text"', '"Segoe UI"', "sans-serif"],
       },
     },
   },
-  plugins: [],
+  plugins: [colorSchemeVariants],
 };
 
 export default config;
