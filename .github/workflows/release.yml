@@ -15,14 +15,14 @@ concurrency:
 jobs:
   build-and-release:
     name: Build DMG & publish release
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
 
       - name: Parse version from tag
         id: version
@@ -48,28 +48,29 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: cp ".build/Maccopy-$VERSION.pkg" "Maccopy-$VERSION.pkg"
 
-      - name: Create ZIP (app-only alternative, Sparkle update archive)
+      - name: Create app archive (Sparkle update archive)
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ditto -c -k --sequesterRsrc --keepParent .build/bundle/Maccopy.app "Maccopy-$VERSION.zip"
+        run: COPYFILE_DISABLE=1 tar --no-xattrs -czf "Maccopy-$VERSION.tar.gz" -C .build/bundle Maccopy.app
 
       - name: Sign update and generate appcast
         env:
           VERSION: ${{ steps.version.outputs.version }}
           REPOSITORY: ${{ github.repository }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: bash Scripts/make_appcast.sh "$VERSION" "Maccopy-$VERSION.zip" appcast.xml
+        run: bash Scripts/make_appcast.sh "$VERSION" "Maccopy-$VERSION.tar.gz" appcast.xml
 
       - name: Compute SHA256 checksums
         id: checksums
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          shasum -a 256 "Maccopy-$VERSION.pkg" "Maccopy-$VERSION.dmg" "Maccopy-$VERSION.zip" > SHA256SUMS
+          shasum -a 256 "Maccopy-$VERSION.pkg" "Maccopy-$VERSION.dmg" "Maccopy-$VERSION.tar.gz" > SHA256SUMS
           cat SHA256SUMS
-          ZIP_SHA256="$(awk -v name="Maccopy-$VERSION.zip" '$2 == name { print $1 }' SHA256SUMS)"
-          echo "zip_sha256=$ZIP_SHA256" >> "$GITHUB_OUTPUT"
+          ARCHIVE_SHA256="$(awk -v name="Maccopy-$VERSION.tar.gz" '$2 == name { print $1 }' SHA256SUMS)"
+          echo "archive_sha256=$ARCHIVE_SHA256" >> "$GITHUB_OUTPUT"
           {
+            awk -v heading="## [$VERSION]" 'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found' CHANGELOG.md
             echo "### SHA256"
             echo
             echo '```'
@@ -92,7 +93,7 @@ jobs:
           files: |
             Maccopy-${{ steps.version.outputs.version }}.pkg
             Maccopy-${{ steps.version.outputs.version }}.dmg
-            Maccopy-${{ steps.version.outputs.version }}.zip
+            Maccopy-${{ steps.version.outputs.version }}.tar.gz
             SHA256SUMS
             appcast.xml
 
@@ -120,9 +121,9 @@ jobs:
         if: steps.tap.outputs.enabled == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          ZIP_SHA256: ${{ steps.checksums.outputs.zip_sha256 }}
+          ARCHIVE_SHA256: ${{ steps.checksums.outputs.archive_sha256 }}
         run: |
-          bash Scripts/update_homebrew_cask.sh "$VERSION" "$ZIP_SHA256" homebrew-tap/Casks/maccopy.rb
+          bash Scripts/update_homebrew_cask.sh "$VERSION" "$ARCHIVE_SHA256" homebrew-tap/Casks/maccopy.rb
           cd homebrew-tap
           if git diff --quiet; then
             echo "Cask already at $VERSION"

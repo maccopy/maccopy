@@ -62,7 +62,7 @@ less install.sh
 bash install.sh
 ```
 
-The script downloads the latest `.pkg` and `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=1.3.0`, or pin a hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a published release it builds from source at the release tag (needs Xcode Command Line Tools).
+The script downloads the latest `.pkg` and `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=2.0.0`, or pin a hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a published release it builds from source at the release tag (needs Xcode Command Line Tools).
 
 ---
 
@@ -155,7 +155,7 @@ Build all release artifacts locally (nothing is published):
 bash Scripts/make_release.sh 1.3.0
 ```
 
-This writes the `.pkg`, `.dmg`, `.zip` and `SHA256SUMS` to `dist/`.
+This writes the `.pkg`, `.dmg`, `.tar.gz` and `SHA256SUMS` to `dist/`.
 
 Regenerate the screenshots in this README from the real views with sample data:
 
@@ -165,7 +165,7 @@ MACCOPY_SCREENSHOT_DIR=/tmp/maccopy-shots swift test --filter ScreenshotTests
 
 ### Releasing
 
-Releases are published only by CI (`.github/workflows/release.yml`) when a version tag is pushed. The workflow stamps the version into `Info.plist`, builds the `.pkg`, `.dmg` and `.zip`, signs the Sparkle update and appcast, publishes `SHA256SUMS` and, when `HOMEBREW_TAP_TOKEN` is set, bumps the cask in [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap).
+Releases are published only by CI (`.github/workflows/release.yml`) when a version tag is pushed. The workflow stamps the version into `Info.plist`, builds the `.pkg`, `.dmg` and `.tar.gz`, signs the Sparkle update and appcast, publishes `SHA256SUMS` and, when `HOMEBREW_TAP_TOKEN` is set, bumps the cask in [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap).
 
 ---
 

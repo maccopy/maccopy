@@ -1,7 +1,7 @@
 const RELEASE_TAG_PATTERN = /^v(\d+\.\d+\.\d+)$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 const CHECKSUM_ASSET_NAME = "SHA256SUMS";
-const FALLBACK_VERSION = "1.2.0";
+const FALLBACK_VERSION = "2.0.0";
 
 type ReleaseAsset = { name?: unknown };
 type ReleasePayload = { tag_name?: unknown; assets?: unknown };

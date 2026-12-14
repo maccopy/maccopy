@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:?usage: make_appcast.sh <version> <zip> <appcast-output>}"
-ZIP_PATH="${2:?usage: make_appcast.sh <version> <zip> <appcast-output>}"
-APPCAST_PATH="${3:?usage: make_appcast.sh <version> <zip> <appcast-output>}"
+VERSION="${1:?usage: make_appcast.sh <version> <archive> <appcast-output>}"
+ARCHIVE_PATH="${2:?usage: make_appcast.sh <version> <archive> <appcast-output>}"
+APPCAST_PATH="${3:?usage: make_appcast.sh <version> <archive> <appcast-output>}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -17,7 +17,7 @@ fail() { echo "::error::$*" >&2; exit 1; }
 
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Version must look like 1.2.3 (got '$VERSION')"
 [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "Unexpected repository name '$REPOSITORY'"
-[[ -f "$ZIP_PATH" ]] || fail "Archive not found: $ZIP_PATH"
+[[ -f "$ARCHIVE_PATH" ]] || fail "Archive not found: $ARCHIVE_PATH"
 [[ -x "$SIGN_UPDATE" ]] || fail "sign_update not found at $SIGN_UPDATE (run swift build first)"
 [[ -f "$APP_INFO_PLIST" ]] || fail "Info.plist not found at $APP_INFO_PLIST"
 
@@ -31,17 +31,17 @@ if [[ -z "${SPARKLE_PRIVATE_KEY:-}" ]]; then
     exit 0
 fi
 
-SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$ZIP_PATH")"
+SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$ARCHIVE_PATH")"
 [[ "$SIGNATURE" =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "sign_update returned an unexpected signature"
 
 swift build -c release --product VerifyUpdateSignature --package-path "$ROOT_DIR" >/dev/null
-"$ROOT_DIR/.build/release/VerifyUpdateSignature" "$PUBLIC_KEY" "$SIGNATURE" "$ZIP_PATH" \
+"$ROOT_DIR/.build/release/VerifyUpdateSignature" "$PUBLIC_KEY" "$SIGNATURE" "$ARCHIVE_PATH" \
     || fail "The archive signature does not match SUPublicEDKey: SPARKLE_PRIVATE_KEY and Scripts/sparkle_public_ed_key.txt are not a pair."
 
-LENGTH="$(stat -f%z "$ZIP_PATH")"
-ZIP_NAME="$(basename "$ZIP_PATH")"
+LENGTH="$(stat -f%z "$ARCHIVE_PATH")"
+ARCHIVE_NAME="$(basename "$ARCHIVE_PATH")"
 PUB_DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
-DOWNLOAD_URL="https://github.com/$REPOSITORY/releases/download/v$VERSION/$ZIP_NAME"
+DOWNLOAD_URL="https://github.com/$REPOSITORY/releases/download/v$VERSION/$ARCHIVE_NAME"
 NOTES_URL="https://github.com/$REPOSITORY/releases/tag/v$VERSION"
 
 cat > "$APPCAST_PATH" <<XML

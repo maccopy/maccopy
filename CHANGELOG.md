@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [2.0.0] - 2026-12-14
 
-- With more than one display, the history window opens on the screen that has the pointer, under the menu bar icon or at the top of that screen, instead of drifting to a screen edge when the menu bar is hidden or on another display.
+Security and privacy pass, signed updates through Sparkle, a redesigned app and a new website. This is a major release: several appearance settings were removed and preferences are migrated on first launch.
+
+### Upgrading from 1.2.0
+
+This time the update is manual: the 1.2.0 updater shows the update banner and opens the release page, but it does not install 2.0.0.
+
+1. Quit Maccopy.
+2. Download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
+3. If you had copied `Maccopy.app` somewhere other than `/Applications`, delete that old copy.
+
+The build is ad-hoc signed, so macOS may ask for the Accessibility and Input Monitoring permissions again. From 2.0.0 on, updates are installed by Sparkle.
 
 ### Security
 
@@ -30,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Check for Updates…" in the status menu and Preferences.
 - Copied images keep their original format and resolution; pasting returns the original, while the list uses a 500 px thumbnail.
 - The iCloud sync toggle warns that history is stored unencrypted in iCloud Drive and asks for confirmation.
+- New website with an updated install guide.
 
 ### Changed
 
@@ -44,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identical images are stored once and deduplicated by content hash.
 - Search and pinned-first sorting are memoized, and trimming history is a single pass.
 - Releases are published only by the tag-driven CI workflow, with SHA256SUMS and an automatic Homebrew cask bump when configured.
+- The app archive is a `.tar.gz` instead of a `.zip`, so the 1.2.0 updater sends users to the release page instead of trying an install that fails.
 
 ### Removed
 
@@ -51,9 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With more than one display, the history window opens on the screen that has the pointer, under the menu bar icon or at the top of that screen, instead of drifting to a screen edge when the menu bar is hidden or on another display.
 - A history.json that cannot be decoded is backed up with a timestamp instead of being overwritten; if the backup fails, the app stops saving for that session.
 - Image write failures are reported instead of silently dropping the item.
 - Orphaned image files are removed on launch and when items are deleted, trimmed or cleared.
+- The Homebrew cask is generated against the versioned `.tar.gz` archive of the release.
 
 ## [1.2.0] - 2026-05-17
 

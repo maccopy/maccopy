@@ -24,11 +24,11 @@ mkdir -p "$DIST_DIR"
 step "Building Maccopy $VERSION"
 RELEASE_VERSION="$VERSION" bash Scripts/make_dmg.sh "$DIST_DIR"
 cp ".build/Maccopy-$VERSION.pkg" "$DIST_DIR/Maccopy-$VERSION.pkg"
-ditto -c -k --sequesterRsrc --keepParent .build/bundle/Maccopy.app "$DIST_DIR/Maccopy-$VERSION.zip"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "$DIST_DIR/Maccopy-$VERSION.tar.gz" -C .build/bundle Maccopy.app
 ok "Artifacts in $DIST_DIR"
 
 step "Checksums"
-(cd "$DIST_DIR" && shasum -a 256 "Maccopy-$VERSION.pkg" "Maccopy-$VERSION.dmg" "Maccopy-$VERSION.zip" > SHA256SUMS)
+(cd "$DIST_DIR" && shasum -a 256 "Maccopy-$VERSION.pkg" "Maccopy-$VERSION.dmg" "Maccopy-$VERSION.tar.gz" > SHA256SUMS)
 cat "$DIST_DIR/SHA256SUMS"
 
 echo
