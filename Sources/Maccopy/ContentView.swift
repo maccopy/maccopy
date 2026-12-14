@@ -4,7 +4,6 @@ import MaccopyCore
 struct ContentView: View {
     @ObservedObject private var store: ClipboardStore = .shared
     @ObservedObject private var prefs = PreferencesManager.shared
-    @ObservedObject private var updater = UpdateChecker.shared
     @State private var selectedID: UUID?
     @State private var showClearConfirm = false
     @FocusState private var searchFocused: Bool
@@ -20,9 +19,6 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            if updater.updateAvailable {
-                updateBanner
-            }
             Divider().opacity(0.3)
             itemList
             if let entry = selectedEntry, shouldShowPreview(entry) {
@@ -68,11 +64,6 @@ struct ContentView: View {
         }
         .onChange(of: store.searchQuery) {
             selectedID = allFiltered.first?.id
-        }
-        .sheet(isPresented: $updater.showChangelog) {
-            if let release = updater.latestRelease {
-                ChangelogView(release: release)
-            }
         }
         .tint(prefs.accentColorTheme.color)
         .preferredColorScheme(prefs.appearanceMode.colorScheme)
@@ -149,64 +140,6 @@ struct ContentView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
         }
-    }
-
-    // MARK: - Update Banner
-
-    private var updateBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(.green)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Update available: v\(updater.latestRelease?.versionDisplay ?? "")")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.primary)
-                if let date = updater.latestRelease?.formattedDate {
-                    Text("Released \(date)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
-            Spacer()
-
-            Button("Changelog") {
-                updater.showChangelog = true
-            }
-            .buttonStyle(BannerButtonStyle(tint: .accentColor))
-
-            if updater.isDownloading {
-                HStack(spacing: 5) {
-                    ProgressView(value: updater.downloadProgress)
-                        .progressViewStyle(.linear)
-                        .frame(width: 60)
-                        .tint(.green)
-                    Text("\(Int(updater.downloadProgress * 100))%")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.green)
-                        .monospacedDigit()
-                }
-            } else {
-                Button("Install Update") {
-                    updater.downloadAndInstall()
-                }
-                .buttonStyle(BannerButtonStyle(tint: .green))
-            }
-
-            Button {
-                withAnimation { updater.dismiss() }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Color.green.opacity(0.08))
     }
 
     // MARK: - Item List
@@ -506,146 +439,6 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Banner Button Style
-
-private struct BannerButtonStyle: ButtonStyle {
-    let tint: Color
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(tint.opacity(configuration.isPressed ? 0.22 : 0.12))
-            .foregroundStyle(tint)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
-    }
-}
-
-// MARK: - Changelog Sheet
-
-struct ChangelogView: View {
-    let release: GitHubRelease
-    var isPostInstall: Bool = false
-    @Environment(\.dismiss) private var dismiss
-
-    private var lines: [String] {
-        release.changelog.components(separatedBy: "\n")
-    }
-
-    private func inlineText(_ raw: String) -> Text {
-        if let attr = try? AttributedString(
-            markdown: raw,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) { return Text(attr) }
-        return Text(raw)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Header
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Changelog — v\(release.versionDisplay)")
-                        .font(.system(size: 15, weight: .semibold))
-                    if let date = release.formattedDate {
-                        Text("Released \(date)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 14)
-
-            Divider()
-
-            // Changelog body
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
-                        if line.hasPrefix("## ") {
-                            Text(String(line.dropFirst(3)))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.primary)
-                                .padding(.top, idx == 0 ? 0 : 10)
-                        } else if line.hasPrefix("### ") {
-                            Text(String(line.dropFirst(4)))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 6)
-                        } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                            HStack(alignment: .top, spacing: 6) {
-                                Text("•")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.top, 1)
-                                inlineText(String(line.dropFirst(2)))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.primary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                            Color.clear.frame(height: 4)
-                        } else {
-                            inlineText(line)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-            }
-
-            Divider()
-
-            // Actions
-            HStack {
-                Button("View on GitHub") {
-                    UpdateChecker.shared.openReleasePage()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Spacer()
-
-                Button("Dismiss") {
-                    UpdateChecker.shared.dismiss()
-                    dismiss()
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .font(.system(size: 12))
-
-                if !isPostInstall {
-                    Button("Install Update") {
-                        dismiss()
-                        UpdateChecker.shared.downloadAndInstall()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(UpdateChecker.shared.isDownloading)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-        }
-        .frame(width: 500, height: 420)
-    }
-}
-
 // MARK: - Preview Image View
 
 private struct PreviewImageView: View {
@@ -668,39 +461,5 @@ private struct PreviewImageView: View {
         .task(id: entry.id) {
             image = await ClipboardStore.shared.loadImage(for: entry)
         }
-    }
-}
-
-// MARK: - Post-install Changelog Window
-
-import AppKit
-
-@MainActor
-final class ChangelogWindowController {
-    private static var window: NSWindow?
-
-    static func show(release: GitHubRelease) {
-        if let w = window, w.isVisible {
-            w.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-        let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 420),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        w.title = "Changelog"
-        w.isReleasedWhenClosed = false
-        w.appearance = PreferencesManager.shared.appearanceMode.nsAppearance
-        w.center()
-        w.contentView = NSHostingView(
-            rootView: ChangelogView(release: release, isPostInstall: true)
-                .tint(PreferencesManager.shared.accentColorTheme.color)
-        )
-        window = w
-        w.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 }

@@ -224,9 +224,6 @@ final class PreferencesManager: ObservableObject {
     }
     @Published var searchBarStyle: SearchBarStyle { didSet { save() } }
 
-    // Updates
-    @Published var autoCheckUpdates: Bool { didSet { save() } }
-
     private init() {
         if let data = defaults.data(forKey: "hotkey"),
             let combo = try? JSONDecoder().decode(KeyCombo.self, from: data)
@@ -306,9 +303,6 @@ final class PreferencesManager: ObservableObject {
         } else {
             searchBarStyle = .minimal
         }
-
-        // Updates
-        autoCheckUpdates = defaults.object(forKey: "autoCheckUpdates") as? Bool ?? true
     }
 
     private func save() {
@@ -335,7 +329,6 @@ final class PreferencesManager: ObservableObject {
         defaults.set(popoverCornerRadius, forKey: "popoverCornerRadius")
         defaults.set(statusBarIconStyle.rawValue, forKey: "statusBarIconStyle")
         defaults.set(searchBarStyle.rawValue, forKey: "searchBarStyle")
-        defaults.set(autoCheckUpdates, forKey: "autoCheckUpdates")
     }
 
     func applyAppearance() {

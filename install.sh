@@ -37,9 +37,10 @@ if $BUNDLE_ONLY; then
     BINARY=".build/release/$APP_NAME"
     [[ -f "$BINARY" ]] || exit 1
     BDST=".build/bundle/$APP_NAME.app"
-    mkdir -p "$BDST/Contents/MacOS" "$BDST/Contents/Resources"
+    mkdir -p "$BDST/Contents/MacOS" "$BDST/Contents/Resources" "$BDST/Contents/Frameworks"
     cp "$BINARY" "$BDST/Contents/MacOS/$APP_NAME"
     chmod +x "$BDST/Contents/MacOS/$APP_NAME"
+    ditto ".build/release/Sparkle.framework" "$BDST/Contents/Frameworks/Sparkle.framework"
     ICON_PATH=".build/AppIcon.icns"
     swift Scripts/make_icon.swift "$ICON_PATH" 2>/dev/null && \
         cp "$ICON_PATH" "$BDST/Contents/Resources/AppIcon.icns" || true
@@ -201,9 +202,11 @@ else
         sleep 0.6
     fi
 
-    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$APP_BUNDLE/Contents/Frameworks"
     cp "$BINARY" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+    rm -rf "$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
+    ditto ".build/release/Sparkle.framework" "$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
 
     ICON_PATH="$SCRIPT_DIR/.build/AppIcon.icns"
     if swift "$SCRIPT_DIR/Scripts/make_icon.swift" "$ICON_PATH" 2>/dev/null; then
