@@ -232,8 +232,7 @@ struct PreferencesView: View {
             // MARK: General
             Section {
                 Toggle("Launch at login", isOn: $prefs.launchAtLogin)
-                Toggle("Sync text history to iCloud Drive", isOn: $prefs.iCloudSyncEnabled)
-                    .help("Writes to ~/iCloud Drive/Maccopy/history.json")
+                ICloudSyncToggle(prefs: prefs)
                 Toggle("Show link previews", isOn: $prefs.linkPreviewsEnabled)
                     .help("Fetches the page title and icon directly from the copied site. Only public https links without query strings are fetched.")
             } header: {
