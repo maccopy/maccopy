@@ -57,7 +57,7 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: "/maccopy"
           NEXT_PUBLIC_RELEASE_VERSION: ${{ steps.release.outputs.version }}
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website/out
 
