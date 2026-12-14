@@ -1,8 +1,7 @@
 import SwiftUI
 
 struct ICloudSyncToggle: View {
-    @ObservedObject var prefs: PreferencesManager
-    var font: Font = .body
+    @EnvironmentObject private var prefs: PreferencesManager
     @State private var showConfirmation = false
 
     static let warning =
@@ -24,7 +23,6 @@ struct ICloudSyncToggle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Sync text history to iCloud Drive", isOn: syncBinding)
-                .font(font)
             Label {
                 Text(Self.warning)
             } icon: {

@@ -12,16 +12,23 @@ let package = Package(
             name: "MaccopyCore",
             path: "Sources/MaccopyCore"
         ),
-        .executableTarget(
-            name: "Maccopy",
+        .target(
+            name: "MaccopyApp",
             dependencies: [
                 "MaccopyCore",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
-            path: "Sources/Maccopy",
+            path: "Sources/MaccopyApp",
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
+            ]
+        ),
+        .executableTarget(
+            name: "Maccopy",
+            dependencies: ["MaccopyApp"],
+            path: "Sources/Maccopy",
+            linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
             ]
         ),
@@ -34,6 +41,11 @@ let package = Package(
             name: "MaccopyCoreTests",
             dependencies: ["MaccopyCore"],
             path: "Tests/MaccopyCoreTests"
+        ),
+        .testTarget(
+            name: "MaccopyAppTests",
+            dependencies: ["MaccopyApp", "MaccopyCore"],
+            path: "Tests/MaccopyAppTests"
         ),
     ]
 )

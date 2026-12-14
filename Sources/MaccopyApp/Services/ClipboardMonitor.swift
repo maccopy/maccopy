@@ -1,6 +1,7 @@
 import AppKit
 import MaccopyCore
 
+@MainActor
 final class ClipboardMonitor {
     private enum CapturedContent {
         case files([URL])
@@ -8,13 +9,20 @@ final class ClipboardMonitor {
         case text(String)
     }
 
+    private let store: ClipboardStore
+    private let preferences: PreferencesManager
     private var timer: Timer?
     private var lastChangeCount: Int = -1
+
+    init(store: ClipboardStore, preferences: PreferencesManager) {
+        self.store = store
+        self.preferences = preferences
+    }
 
     func start() {
         lastChangeCount = NSPasteboard.general.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            self?.poll()
+            MainActor.assumeIsolated { self?.poll() }
         }
         RunLoop.main.add(timer!, forMode: .common)
     }
@@ -33,8 +41,8 @@ final class ClipboardMonitor {
         let types = pb.types?.map(\.rawValue) ?? []
         let frontmostBundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
 
-        Task { @MainActor in
-            let decision = PreferencesManager.shared.capturePolicy.decide(
+        Task { @MainActor [store, preferences] in
+            let decision = preferences.capturePolicy.decide(
                 types: types,
                 frontmostBundleIdentifier: frontmostBundleIdentifier
             )
@@ -44,7 +52,6 @@ final class ClipboardMonitor {
                 pb.changeCount == changeCount
             else { return }
 
-            let store = ClipboardStore.shared
             switch content {
             case .files(let urls):
                 for url in urls { store.addFile(url) }

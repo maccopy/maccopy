@@ -6,7 +6,6 @@ import os
 
 @MainActor
 final class ClipboardStore: ObservableObject {
-    static let shared = ClipboardStore()
 
     @Published private(set) var entries: [ClipboardEntry] = [] {
         didSet { entriesRevision += 1 }
@@ -24,25 +23,38 @@ final class ClipboardStore: ObservableObject {
     var onPaste: ((ClipboardEntry) -> Void)?
 
     nonisolated private static let logger = Logger(subsystem: "com.maccopy.maccopy", category: "persistence")
-    private static let iCloudSyncDirectory = FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static let defaultICloudSyncDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/Maccopy", isDirectory: true)
+    nonisolated static var defaultSupportDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Maccopy", isDirectory: true)
+    }
+
+    private let preferences: PreferencesManager
+    private let iCloudSyncDirectory: URL
 
     private let supportDirectory: URL
     private let storageURL: URL
     private let imagesDir: URL
-    private let iCloudStorageURL = ClipboardStore.iCloudSyncDirectory.appendingPathComponent("history.json")
+    private let iCloudStorageURL: URL
     private let writeGate = WriteGate()
     private let writer: DebouncedFileWriter
     private var iCloudPreferenceObserver: AnyCancellable?
     private var backupProtectedImageFileNames: Set<String> = []
     private var writeGeneration: UInt64 = 0
+    private var pendingLinkPreviewIDs: Set<UUID> = []
     private var localWritesAllowed = true
-    private var maxEntries: Int { PreferencesManager.shared.maxHistory }
+    private var maxEntries: Int { preferences.maxHistory }
 
-    private init() {
-        let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        supportDirectory = support.appendingPathComponent("Maccopy", isDirectory: true)
+    init(
+        preferences: PreferencesManager,
+        supportDirectory: URL = ClipboardStore.defaultSupportDirectory,
+        iCloudSyncDirectory: URL = ClipboardStore.defaultICloudSyncDirectory
+    ) {
+        self.preferences = preferences
+        self.supportDirectory = supportDirectory
+        self.iCloudSyncDirectory = iCloudSyncDirectory
+        iCloudStorageURL = iCloudSyncDirectory.appendingPathComponent("history.json")
         storageURL = supportDirectory.appendingPathComponent("history.json")
         imagesDir = supportDirectory.appendingPathComponent("images", isDirectory: true)
         writer = DebouncedFileWriter(
@@ -56,7 +68,7 @@ final class ClipboardStore: ObservableObject {
         )
         prepareDirectories()
         load()
-        iCloudPreferenceObserver = PreferencesManager.shared.$iCloudSyncEnabled
+        iCloudPreferenceObserver = preferences.$iCloudSyncEnabled
             .removeDuplicates()
             .sink { [weak self] enabled in
                 guard !enabled else { return }
@@ -85,8 +97,20 @@ final class ClipboardStore: ObservableObject {
         entries = ClipboardHistory.removingUnpinnedTextDuplicates(of: content, from: entries)
         let entry = ClipboardEntry.makeText(content)
         insert(entry)
-        if entry.isURL && PreferencesManager.shared.linkPreviewsEnabled {
+        if entry.isURL && preferences.linkPreviewsEnabled {
             fetchLinkPreview(for: entry.id, urlString: content)
+        }
+    }
+
+    func fetchLinkPreviewIfNeeded(for entry: ClipboardEntry) {
+        guard preferences.linkPreviewsEnabled, entry.isURL, entry.linkPreview == nil,
+            let urlString = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+            pendingLinkPreviewIDs.insert(entry.id).inserted
+        else { return }
+        Task {
+            defer { pendingLinkPreviewIDs.remove(entry.id) }
+            guard let preview = await LinkPreviewFetcher.shared.fetch(urlString: urlString) else { return }
+            updateLinkPreview(id: entry.id, preview: preview)
         }
     }
 
@@ -273,7 +297,7 @@ final class ClipboardStore: ObservableObject {
             }
         }
         do {
-            try SecureFileStore.restrictExistingTree(at: Self.iCloudSyncDirectory)
+            try SecureFileStore.restrictExistingTree(at: iCloudSyncDirectory)
         } catch {
             Self.logger.error("Failed to secure iCloud copy: \(error.localizedDescription, privacy: .public)")
         }
@@ -290,8 +314,8 @@ final class ClipboardStore: ObservableObject {
     }
 
     private func iCloudSnapshot() -> Data? {
-        guard localWritesAllowed, PreferencesManager.shared.iCloudSyncEnabled else { return nil }
-        let iCloudRoot = Self.iCloudSyncDirectory.deletingLastPathComponent()
+        guard localWritesAllowed, preferences.iCloudSyncEnabled else { return nil }
+        let iCloudRoot = iCloudSyncDirectory.deletingLastPathComponent()
         guard FileManager.default.fileExists(atPath: iCloudRoot.path) else { return nil }
         return try? JSONEncoder().encode(entries.filter { $0.type == .text })
     }
@@ -314,7 +338,7 @@ final class ClipboardStore: ObservableObject {
         }
         if let data = iCloudSnapshot() {
             snapshots.append((data, iCloudStorageURL, nextWriteGeneration()))
-        } else if !PreferencesManager.shared.iCloudSyncEnabled {
+        } else if !preferences.iCloudSyncEnabled {
             revokePendingICloudWrites()
         }
         let writer = writer
