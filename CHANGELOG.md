@@ -13,9 +13,13 @@ Security and privacy pass, signed updates through Sparkle, a redesigned app and 
 
 ### Upgrading from 1.2.0
 
-- Installed with the DMG, the `.pkg` or `install.sh`: the app belongs to the system, so the 1.2.0 updater cannot replace it. Quit Maccopy, download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
-- Installed by copying `Maccopy.app` yourself: the 1.2.0 updater installs 2.0.0 on its next check.
-- The build is ad-hoc signed, so macOS may ask for the Accessibility and Input Monitoring permissions again.
+This time the update is manual: the 1.2.0 updater shows the update banner and opens the release page, but it does not install 2.0.0.
+
+1. Quit Maccopy.
+2. Download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
+3. If you had copied `Maccopy.app` somewhere other than `/Applications`, delete that old copy.
+
+The build is ad-hoc signed, so macOS may ask for the Accessibility and Input Monitoring permissions again. From 2.0.0 on, updates are installed by Sparkle.
 
 ### Security
 
@@ -51,6 +55,7 @@ Security and privacy pass, signed updates through Sparkle, a redesigned app and 
 - Identical images are stored once and deduplicated by content hash.
 - Search and pinned-first sorting are memoized, and trimming history is a single pass.
 - Releases are published only by the tag-driven CI workflow, with SHA256SUMS and an automatic Homebrew cask bump when configured.
+- The app archive is a `.tar.gz` instead of a `.zip`, so the 1.2.0 updater sends users to the release page instead of trying an install that fails.
 
 ### Removed
 
@@ -62,6 +67,7 @@ Security and privacy pass, signed updates through Sparkle, a redesigned app and 
 - A history.json that cannot be decoded is backed up with a timestamp instead of being overwritten; if the backup fails, the app stops saving for that session.
 - Image write failures are reported instead of silently dropping the item.
 - Orphaned image files are removed on launch and when items are deleted, trimmed or cleared.
+- The Homebrew cask is generated against the versioned `.tar.gz` archive of the release.
 
 ## [1.2.0] - 2026-05-17
 
