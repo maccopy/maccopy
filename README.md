@@ -1,47 +1,58 @@
-# Maccopy
+<p align="center">
+  <img src="website/app/icon.svg" width="96" height="96" alt="Maccopy logo">
+</p>
 
-Native macOS clipboard history — text, images, and files. Lives in the menu bar. Zero dependencies.
+<h1 align="center">Maccopy</h1>
 
-Built with **Swift + AppKit + SwiftUI**. Requires macOS 14 Sonoma or later.
+<p align="center">Clipboard history for the macOS menu bar: text, images and files, one shortcut away.</p>
+
+Built with Swift, AppKit and SwiftUI. Requires macOS 14 Sonoma or later. History stays on your Mac unless you turn on iCloud sync.
 
 ## Screenshots
 
-<img width="501" height="282" alt="image" src="https://github.com/user-attachments/assets/7fb21481-5b50-47f9-ac01-df8d8fc0cfc8" />
+<p>
+  <img src="docs/screenshots/popover-light.png" width="400" alt="History popover in light mode, with pinned and recent items, a code snippet preview and the action bar">
+  <img src="docs/screenshots/popover-dark.png" width="400" alt="History popover in dark mode">
+</p>
 
-<img width="500" height="282" alt="image" src="https://github.com/user-attachments/assets/4f094505-ff88-4c07-b5dc-962679239276" />
+The action bar follows the selected item: <kbd>↩</kbd> pastes, <kbd>⌘P</kbd> pins or unpins, <kbd>⌫</kbd> deletes.
 
-<img width="501" height="284" alt="image" src="https://github.com/user-attachments/assets/0212f6ae-cde6-4fa8-8f4e-3ca8c1ef9d2b" />
+<img src="docs/screenshots/popover-actions-dark.png" width="400" alt="Preview pane and action bar with Paste, Unpin and Delete">
 
-<img width="501" height="282" alt="image" src="https://github.com/user-attachments/assets/d2e6e00d-f52f-41c1-add6-3c763f84e17e" />
+<p>
+  <img src="docs/screenshots/settings-appearance-light.png" width="400" alt="Settings, Appearance tab: theme, text size, row density and translucent background">
+  <img src="docs/screenshots/settings-privacy-dark.png" width="400" alt="Settings, Privacy tab in dark mode: link previews and excluded apps">
+</p>
+
+<img src="docs/screenshots/setup-permissions-light.png" width="560" alt="Setup wizard, permissions step with Accessibility and Input Monitoring">
 
 ---
 
 ## Install
 
-### Option A — Homebrew (recommended)
+### Option A: Homebrew
 
 ```bash
 brew tap maccopy/homebrew-tap
 brew install --cask maccopy
 ```
 
-Updates via `brew upgrade --cask maccopy`.
+### Option B: Release download (verify the checksum)
 
----
+1. Open [**Releases**](https://github.com/maccopy/maccopy/releases/latest).
+2. Download `Maccopy-x.y.z.dmg` (or the `.pkg`) and `SHA256SUMS` into the same folder.
+3. Verify before opening:
 
-### Option B — Installer package
+   ```bash
+   shasum -a 256 -c SHA256SUMS --ignore-missing
+   ```
 
-1. Go to [**Releases**](https://github.com/maccopy/maccopy/releases/latest)
-2. Download `Maccopy-x.x.x.dmg`
-3. Open the DMG → double-click **Install Maccopy.pkg** → follow the wizard
+   Only continue when the line for your file ends in `OK`.
+4. Open the DMG, run **Install Maccopy.pkg** and follow the installer. The Setup Wizard opens on first launch.
 
-The installer copies the app to `/Applications` and opens the Setup Wizard automatically. Each release lists SHA256 checksums (`SHA256SUMS`): verify the download with `shasum -a 256 -c SHA256SUMS --ignore-missing`.
+> macOS may say "Apple cannot verify the developer". Open **System Settings → Privacy & Security** and click **Open Anyway**. This is needed once.
 
-> **macOS may warn** "Apple cannot verify the developer." Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. One-time step for unsigned apps.
-
----
-
-### Option C — Install script (downloads pre-built or builds from source)
+### Option C: Install script
 
 Download the script, read it, then run it:
 
@@ -51,102 +62,80 @@ less install.sh
 bash install.sh
 ```
 
-The script downloads the latest `.pkg` plus `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=1.3.0`, or pin the exact hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a release it builds from source at the release tag (requires Xcode Command Line Tools).
+The script downloads the latest `.pkg` and `SHA256SUMS` and refuses to install if the checksum does not match. Pin a version with `MACCOPY_VERSION=1.3.0`, or pin a hash you got from a trusted place with `MACCOPY_PKG_SHA256=<sha256>`. Without a published release it builds from source at the release tag (needs Xcode Command Line Tools).
 
 ---
 
-## Features
+## Updates
 
-| | Feature | Details |
-| --- | --- | --- |
-| 📋 | **Clipboard history** | Text, images, and files — up to 1000 items |
-| 🖼 | **Image thumbnails** | Inline previews + expanded preview pane |
-| 📁 | **File tracking** | File name, extension badge, and size |
-| 🔗 | **Link previews** | Favicon + page title for copied URLs |
-| 📌 | **Pin / favourite** | Pinned items stay at the top permanently |
-| ⌨️ | **Keyboard navigation** | Arrow keys, ↵ to paste, ⌘1–9 quick paste |
-| 🔍 | **Live search** | Instant filter across all item types |
-| 🎨 | **Accent colors** | 9 color themes: Blue, Purple, Indigo, Pink, Orange, Mint, Teal, Green, Red |
-| 🌗 | **Appearance** | System / Light / Dark theme, glass/blur toggle, overlay opacity, row density |
-| 🖱 | **Right-click menu** | Context menu on every row: Paste, Copy, Pin, Delete |
-| 🔔 | **Auto-updates** | Sparkle 2 with EdDSA-signed archives and appcast; installs only after you confirm |
-| ☁️ | **iCloud sync** | Syncs text history to iCloud Drive |
-| ⚙️ | **Preferences** | Hotkey, history limit, appearance, update settings |
-| 🧙 | **Setup Wizard** | 5-step onboarding for permissions and first-time config |
+Maccopy updates itself with [Sparkle 2](https://sparkle-project.org). The appcast and every update archive are signed with EdDSA, and Sparkle checks the signature against the public key in the app before installing. Nothing installs without your confirmation. Turn automatic checks on or off in **Settings → Updates**, or pick **Check for Updates…** from the menu bar icon's right-click menu.
+
+Builds without a public key (for example, local source builds) keep updates turned off.
 
 ---
 
-## Usage
+## Using Maccopy
 
 | Action | How |
 | --- | --- |
-| Open history | **⌘⇧V** from any app, or click the menu bar icon |
-| Navigate list | **↑ / ↓** arrow keys |
-| Paste item | **↵ Enter** (selected) or **double-click** any row |
-| Quick paste | **⌘1** through **⌘9** — pastes first 9 items instantly |
-| Search | Type in the search bar — filters all types live |
-| Pin item | Hover → pin button, or right-click → Pin |
-| Delete item | Hover → trash button, or right-click → Delete |
-| Preview item | Select any item — preview pane expands below the list |
-| Clear all | Footer → **Clear** (asks for confirmation) |
-| Preferences | Footer → **Preferences**, or right-click icon → Preferences… |
-| Quit | Right-click icon → Quit |
+| Open history | <kbd>⇧⌘V</kbd> from any app, or click the menu bar icon |
+| Move the selection | <kbd>↑</kbd> <kbd>↓</kbd> |
+| Paste the selection | <kbd>↩</kbd> or double-click a row |
+| Quick paste | <kbd>⌘1</kbd> to <kbd>⌘9</kbd> paste the first nine items |
+| Pin or unpin | <kbd>⌘P</kbd>, or right-click → Pin |
+| Delete | <kbd>⌫</kbd> while the list has focus, or right-click → Delete |
+| Search | Start typing. Matches text, link titles and file names |
+| Clear search or close | <kbd>Esc</kbd> |
+| Settings or clear history | Gear menu in the action bar, or right-click the menu bar icon |
+
+Pinned items stay at the top and survive **Clear History**. Long text, images and files show a preview under the list.
 
 ---
 
-## Preferences
+## Settings
 
-Open via footer → **Preferences** or right-click the menu bar icon → **Preferences…**
-
-| Setting | Description |
+| Tab | What you can change |
 | --- | --- |
-| **Global Hotkey** | Change via Setup Wizard |
-| **Maximum items** | 10–1000 (default 50) |
-| **Theme** | System / Light / Dark |
-| **Row density** | Compact / Comfortable / Spacious |
-| **Popover width** | 360–600 px |
-| **Glass / blur effect** | NSVisualEffect material background |
-| **Overlay opacity** | 40–100% |
-| **Accent color** | 9 color choices |
-| **Show type icon** | Icon badge per item type |
-| **Show timestamps** | Relative time on each row |
-| **Show character count** | Char count / domain for URLs |
-| **Launch at login** | LaunchAgent toggle |
-| **iCloud sync** | Writes text history to iCloud Drive |
-| **Auto-check updates** | Sparkle checks the signed appcast once per day (asks for permission first) |
+| **General** | Open at login, how many items to keep (10–1000, default 50), iCloud sync, clear history, open the Setup Wizard |
+| **Appearance** | Theme (System, Light, Dark), text size, row density (Compact, Comfortable), translucent background, what rows show, menu bar icon |
+| **Privacy** | Link previews, excluded apps, permission status |
+| **Updates** | Automatic checks, current version, check now |
+
+The accent color follows System Settings.
 
 ---
 
 ## Permissions
 
-Two are needed for full functionality. The Setup Wizard requests both on first launch.
+The Setup Wizard asks for both on one screen. You can skip and grant them later in **System Settings → Privacy & Security**.
 
 | Permission | Used for |
 | --- | --- |
-| **Accessibility** | Simulate ⌘V to paste into the active app |
-| **Input Monitoring** | Detect the global hotkey ⌘⇧V |
+| **Accessibility** | Pasting the item you pick into the app you were using (simulated <kbd>⌘V</kbd>) |
+| **Input Monitoring** | The global shortcut <kbd>⇧⌘V</kbd> |
 
-Grant via **System Settings → Privacy & Security** if the wizard dialogs are dismissed.
+---
+
+## Privacy
+
+- History lives in `~/Library/Application Support/Maccopy/`. Files are written with `0600` permissions inside `0700` folders, so other user accounts cannot read them.
+- Items that password managers mark as concealed or transient are never saved. Copies made while an excluded app is in front are ignored. The defaults cover 1Password, Bitwarden, Keychain Access and Passwords, and you can edit the list in **Settings → Privacy**.
+- Link previews are off by default. When on, Maccopy fetches only public `https` links without credentials or query strings, with size and time limits and no cookies.
+- **iCloud sync is off by default and is not encrypted by Maccopy.** Turning it on copies your text history, including anything sensitive you copy, to `~/iCloud Drive/Maccopy/history.json`. Apple's servers and every device signed in to your iCloud account receive that file. Maccopy asks you to confirm before enabling it.
 
 ---
 
 ## Uninstall
 
+Download the script, read it, then run it:
+
 ```bash
+curl -fsSLo uninstall.sh https://raw.githubusercontent.com/maccopy/maccopy/main/uninstall.sh
+less uninstall.sh
 bash uninstall.sh
 ```
 
-Or via Homebrew:
-
-```bash
-brew uninstall --cask maccopy
-```
-
-Or one-liner:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/maccopy/maccopy/main/uninstall.sh | bash
-```
+Or with Homebrew: `brew uninstall --cask maccopy`. The script asks before deleting your history.
 
 ---
 
@@ -155,15 +144,9 @@ curl -fsSL https://raw.githubusercontent.com/maccopy/maccopy/main/uninstall.sh |
 ```bash
 git clone https://github.com/maccopy/maccopy.git
 cd maccopy
-bash install.sh          # full install
-# or
-./run.sh                 # quick dev run (no .app bundle)
-```
-
-Build a release DMG:
-
-```bash
-RELEASE_VERSION=1.1.1 bash Scripts/make_dmg.sh
+swift build
+swift test
+./run.sh                 # quick dev run without an .app bundle
 ```
 
 Build all release artifacts locally (nothing is published):
@@ -174,93 +157,41 @@ bash Scripts/make_release.sh 1.3.0
 
 This writes the `.pkg`, `.dmg`, `.zip` and `SHA256SUMS` to `dist/`.
 
----
-
-## Requirements
-
-- macOS 14 Sonoma or later
-- **Homebrew / DMG install:** no additional requirements
-- **Build from source:** Xcode Command Line Tools (`xcode-select --install`)
-
----
-
-## Releasing a new version
-
-Releases are published only by CI (`.github/workflows/release.yml`):
+Regenerate the screenshots in this README from the real views with sample data:
 
 ```bash
-git tag v1.3.0
-git push origin v1.3.0
+MACCOPY_SCREENSHOT_DIR=/tmp/maccopy-shots swift test --filter ScreenshotTests
 ```
 
-The workflow stamps the version from the tag into `Info.plist`, builds the `.pkg`, `.dmg` and `.zip`, signs the Sparkle update and appcast, publishes `SHA256SUMS` with the release and, when the `HOMEBREW_TAP_TOKEN` secret is set, bumps `Casks/maccopy.rb` in [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap). Without the token, run `Scripts/update_homebrew_cask.sh <version> <zip-sha256> <tap>/Casks/maccopy.rb` and push the tap by hand.
+### Releasing
+
+Releases are published only by CI (`.github/workflows/release.yml`) when a version tag is pushed. The workflow stamps the version into `Info.plist`, builds the `.pkg`, `.dmg` and `.zip`, signs the Sparkle update and appcast, publishes `SHA256SUMS` and, when `HOMEBREW_TAP_TOKEN` is set, bumps the cask in [maccopy/homebrew-tap](https://github.com/maccopy/homebrew-tap).
 
 ---
 
 ## Project structure
 
 ```text
-clipboard-manager/
-├── Package.swift
-├── Sources/Maccopy/
-│   ├── main.swift                  entry point
-│   ├── AppDelegate.swift           status bar, popover, paste, TCC permissions
-│   ├── ClipboardEntry.swift        model — text / image / file, pin flag, Codable
-│   ├── ClipboardStore.swift        history — add, delete, pin, trim, iCloud sync
-│   ├── ClipboardMonitor.swift      NSPasteboard polling
-│   ├── HotkeyManager.swift         Carbon RegisterEventHotKey
-│   ├── PreferencesManager.swift    UserDefaults-backed settings + AccentColorTheme
-│   ├── PermissionRequester.swift   Accessibility + Input Monitoring TCC
-│   ├── PopoverController.swift     NSPopover lifecycle + window transparency
-│   ├── SoftwareUpdater.swift       Sparkle 2 wrapper — consent-based, EdDSA-verified updates
-│   ├── ContentView.swift           SwiftUI root — search, list, preview
-│   ├── ClipboardRowView.swift      row — preview, thumbnail, action buttons, context menu
-│   ├── LinkPreviewFetcher.swift    async URL metadata + favicon fetcher
-│   ├── SetupWizardView.swift       5-step onboarding
-│   ├── PreferencesView.swift       preferences window — appearance, updates, permissions
-│   └── Extensions.swift            NSImage resize + PNG export
-├── Scripts/
-│   ├── make_icon.swift             CoreGraphics icon renderer → AppIcon.icns
-│   ├── make_dmg.sh                 builds .app + .pkg + DMG
-│   ├── make_appcast.sh             CI: signs the Sparkle update and appcast
-│   ├── update_homebrew_cask.sh     CI: writes the cask for maccopy/homebrew-tap
-│   └── make_release.sh             local build of all artifacts + SHA256SUMS (no publish)
-├── install.sh                      downloads pre-built or builds from source
-├── uninstall.sh
-└── run.sh
+Sources/
+├── Maccopy/main.swift          thin executable entry point
+├── MaccopyApp/                 AppKit + SwiftUI app (library, testable)
+│   ├── AppDelegate.swift       owns preferences, store, monitor, updater; status item; paste
+│   ├── Popover/                history popover: search, list, rows, preview, action bar
+│   ├── Settings/               General, Appearance, Privacy and Updates tabs
+│   ├── Setup/                  three-step setup wizard
+│   ├── Preferences/            PreferencesManager and its value types
+│   └── Services/               clipboard monitor and store, hotkey, link previews, Sparkle
+├── MaccopyCore/                Foundation-only logic: history, file storage, capture policy,
+│                               preferences migration, selection, presentation, metrics
+└── VerifyUpdateSignature/      release tooling for Sparkle signatures
+Tests/
+├── MaccopyCoreTests/
+└── MaccopyAppTests/            preferences, store and screenshot rendering
+Scripts/                        icon, DMG, appcast, release and Homebrew cask scripts
 ```
 
 ---
 
-## How it works
+## License
 
-```text
-NSPasteboard  (polled every 500 ms)
-      │
-ClipboardMonitor.poll()
-      ├── file URLs  → ClipboardStore.addFile(_:)
-      ├── NSImage    → ClipboardStore.addImage(_:)  saves PNG thumbnail
-      └── String     → ClipboardStore.addText(_:)
-                              │
-                        JSON + images/ saved to
-                        ~/Library/Application Support/Maccopy/
-                              │ (if iCloud sync on)
-                        ~/iCloud Drive/Maccopy/history.json
-
-User picks an item → ↵ Enter / double-click / ⌘1-9
-      │
-AppDelegate.performPaste(_:)
-      ├── NSPasteboard.clearContents()
-      ├── write text / image / URL back to pasteboard
-      ├── popover.close()   ← previous app regains focus
-      └── 150 ms later: CGEvent(V, .maskCommand) → cghidEventTap
-
-Update check (Sparkle 2, once per day after the user opts in, or "Check for Updates…")
-      │
-SoftwareUpdater (SPUStandardUpdaterController)
-      ├── fetches releases/latest/download/appcast.xml (HTTPS, EdDSA-signed feed)
-      ├── shows the update dialog — nothing installs without the user's confirmation
-      └── downloads the ZIP, verifies its EdDSA signature against SUPublicEDKey,
-          then Sparkle's installer replaces the .app and relaunches
-Builds without SUPublicEDKey (source builds, placeholder key) keep updates disabled.
-```
+[MIT](LICENSE)

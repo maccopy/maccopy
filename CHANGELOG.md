@@ -27,10 +27,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Redesigned popover: fixed 400 × 540 size, 36 pt rows, Pinned and Recent sections, and a contextual action bar (Return to paste, ⌘P to pin, Delete to remove) with a gear menu for Settings and Clear History.
+- Theme and accent color follow the system by default; a single text size setting scales the popover.
+- Settings are split into General, Appearance, Privacy and Updates tabs.
+- The Setup Wizard has three steps, with both permissions on one screen.
+- VoiceOver reads each row as one element with its type, content, age, pin state and shortcut, and offers Paste, Pin and Delete actions.
 - History is saved by a serial, debounced writer with atomic writes, so an older snapshot can no longer overwrite a newer one, and pending writes are flushed on quit.
 - Identical images are stored once and deduplicated by content hash.
 - Search and pinned-first sorting are memoized, and trimming history is a single pass.
 - Releases are published only by the tag-driven CI workflow, with SHA256SUMS and an automatic Homebrew cask bump when configured.
+
+### Removed
+
+- Appearance settings for popover width and height, corner radius, overlay opacity, search bar style, selection stripe, font family and accent color. Existing values are cleaned up on first launch; an explicit Light or Dark theme is kept.
 
 ### Fixed
 
