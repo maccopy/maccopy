@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     name: Build DMG & publish release
@@ -56,6 +60,26 @@ jobs:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: bash Scripts/make_appcast.sh "$VERSION" "Maccopy-$VERSION.zip" appcast.xml
 
+      - name: Compute SHA256 checksums
+        id: checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          shasum -a 256 "Maccopy-$VERSION.pkg" "Maccopy-$VERSION.dmg" "Maccopy-$VERSION.zip" > SHA256SUMS
+          cat SHA256SUMS
+          ZIP_SHA256="$(awk -v name="Maccopy-$VERSION.zip" '$2 == name { print $1 }' SHA256SUMS)"
+          echo "zip_sha256=$ZIP_SHA256" >> "$GITHUB_OUTPUT"
+          {
+            echo "### SHA256"
+            echo
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+            echo
+            echo "Verify with \`shasum -a 256 -c SHA256SUMS --ignore-missing\` after downloading."
+            echo "Builds are ad-hoc signed and not notarized yet: see the README for the Gatekeeper prompt."
+          } > release-body.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -63,9 +87,49 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          body_path: release-body.md
           fail_on_unmatched_files: false
           files: |
             Maccopy-${{ steps.version.outputs.version }}.pkg
             Maccopy-${{ steps.version.outputs.version }}.dmg
             Maccopy-${{ steps.version.outputs.version }}.zip
+            SHA256SUMS
             appcast.xml
+
+      - name: Check Homebrew tap token
+        id: tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -n "$HOMEBREW_TAP_TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set: bump maccopy/homebrew-tap by hand (Scripts/update_homebrew_cask.sh)."
+          fi
+
+      - name: Checkout Homebrew tap
+        if: steps.tap.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: maccopy/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Bump Homebrew cask
+        if: steps.tap.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP_SHA256: ${{ steps.checksums.outputs.zip_sha256 }}
+        run: |
+          bash Scripts/update_homebrew_cask.sh "$VERSION" "$ZIP_SHA256" homebrew-tap/Casks/maccopy.rb
+          cd homebrew-tap
+          if git diff --quiet; then
+            echo "Cask already at $VERSION"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/maccopy.rb
+          git commit -m "maccopy $VERSION"
+          git push origin HEAD
