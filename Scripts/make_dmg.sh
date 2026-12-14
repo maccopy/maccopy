@@ -4,11 +4,9 @@
 # Install flow for users:
 #   1. Open DMG  →  double-click "Install Maccopy.pkg"
 #   2. Standard macOS installer wizard runs
-#   3. postinstall script strips quarantine + resets setup wizard
 #   4. App launches automatically
 #
 # Usage: bash Scripts/make_dmg.sh [output_dir]
-# Env:   RELEASE_VERSION=1.2.3  (default: 1.0.0)
 
 set -euo pipefail
 
@@ -18,7 +16,8 @@ OUTPUT_DIR="${1:-$ROOT_DIR}"
 
 APP_NAME="Maccopy"
 BUNDLE_ID="com.maccopy.maccopy"
-VERSION="${RELEASE_VERSION:-1.0.0}"
+DEFAULT_VERSION="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)"
+VERSION="${RELEASE_VERSION:-${DEFAULT_VERSION#v}}"
 SPARKLE_FEED_URL="https://github.com/maccopy/maccopy/releases/latest/download/appcast.xml"
 SPARKLE_KEY_PLACEHOLDER="REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY"
 SPARKLE_PUBLIC_ED_KEY="$(tr -d '[:space:]' < "$SCRIPT_DIR/sparkle_public_ed_key.txt")"
@@ -106,14 +105,10 @@ PKG_FINAL="$BUILD_DIR/Maccopy-${VERSION}.pkg"
 mkdir -p "$PKG_ROOT/Applications"
 cp -r "$APP_BUNDLE" "$PKG_ROOT/Applications/"
 
-# postinstall: strip quarantine + reset setup wizard + launch
 cat > "$PKG_SCRIPTS/postinstall" <<'POSTINSTALL'
 #!/bin/bash
 set -e
 APP="/Applications/Maccopy.app"
-
-# Strip Gatekeeper quarantine — prevents "not opened" error
-/usr/bin/xattr -cr "$APP" 2>/dev/null || true
 
 # Reset setup wizard so it opens on first launch after (re)install
 /usr/bin/defaults delete com.maccopy.maccopy hasCompletedSetup 2>/dev/null || true
@@ -168,7 +163,6 @@ cat > "$WELCOME_RTF" <<RTF
 \
 \pard\tx220\li220\fi-220
 \f0 \'95 Copies Maccopy.app to /Applications\
-\'95 Removes macOS security quarantine\
 \'95 Opens the Setup Wizard automatically\
 \pard\
 \
