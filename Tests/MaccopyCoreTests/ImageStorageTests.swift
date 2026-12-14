@@ -97,15 +97,17 @@ final class ImageStorageTests: XCTestCase {
     func testRemoveOrphanedFilesDeletesOnlyUnreferencedFiles() throws {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        for name in ["keep.png", "orphan.png", ".hidden"] {
+        let keep = "\(String(repeating: "1", count: 64))-thumb.png"
+        let orphan = "\(String(repeating: "2", count: 64))-thumb.png"
+        for name in [keep, orphan, ".hidden", "user-file.png"] {
             try SecureFileStore.writeAtomically(Data(name.utf8), to: directory.appendingPathComponent(name))
         }
         let removed = try ImageStorage.removeOrphanedFiles(
-            in: directory, keeping: [ClipboardEntry.makeImage(fileName: "keep.png")])
-        XCTAssertEqual(removed, ["orphan.png"])
+            in: directory, keeping: [ClipboardEntry.makeImage(fileName: keep)])
+        XCTAssertEqual(removed, [orphan])
         XCTAssertEqual(
             try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted(),
-            [".hidden", "keep.png"]
+            [".hidden", keep, "user-file.png"].sorted()
         )
     }
 

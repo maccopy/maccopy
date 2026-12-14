@@ -52,17 +52,17 @@ final class ImageDedupeAndPerformanceTests: XCTestCase {
         XCTAssertEqual(first.count, ClipboardHistory.filtered(entries, matching: "entry 9").count)
     }
 
-    func testFilterCacheNarrowsFromPreviousResultWhenQueryGrows() {
+    func testFilterCacheRefiltersSortedListWithoutResortingWhenQueryChanges() {
         let entries = (0..<1000).map { ClipboardEntry.makeText("entry \($0)") }
         let cache = HistoryFilterCache()
-        let broad = cache.filtered(entries, revision: 1, query: "entry 9")
+        _ = cache.filtered(entries, revision: 1, query: "entry 9")
         let narrow = cache.filtered(entries, revision: 1, query: "entry 99")
-        XCTAssertEqual(cache.matchEvaluations, 1000 + broad.count)
+        XCTAssertEqual(cache.matchEvaluations, 2000)
         XCTAssertEqual(cache.fullRebuilds, 1)
         XCTAssertEqual(narrow, ClipboardHistory.filtered(entries, matching: "entry 99"))
     }
 
-    func testFilterCacheRebuildsWhenRevisionChangesOrQueryShrinks() {
+    func testFilterCacheResortsOnlyWhenRevisionChanges() {
         let entries = [ClipboardEntry.makeText("alpha"), pinned(.makeText("beta"))]
         let cache = HistoryFilterCache()
         XCTAssertEqual(cache.filtered(entries, revision: 1, query: "").map(\.text), ["beta", "alpha"])
@@ -70,7 +70,7 @@ final class ImageDedupeAndPerformanceTests: XCTestCase {
         XCTAssertEqual(cache.filtered(entries, revision: 1, query: "a").map(\.text), ["beta", "alpha"])
         let updated = entries + [ClipboardEntry.makeText("gamma")]
         XCTAssertEqual(cache.filtered(updated, revision: 2, query: "a").map(\.text), ["beta", "alpha", "gamma"])
-        XCTAssertEqual(cache.fullRebuilds, 4)
+        XCTAssertEqual(cache.fullRebuilds, 2)
     }
 
     func testFilterMatchesReferenceImplementationAcrossQueries() {
