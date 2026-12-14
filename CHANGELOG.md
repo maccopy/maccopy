@@ -16,8 +16,8 @@ Security and privacy pass, signed updates through Sparkle, a redesigned app and 
 This time the update is manual: the 1.2.0 updater shows the update banner and opens the release page, but it does not install 2.0.0.
 
 1. Quit Maccopy.
-2. Download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
-3. If you had copied `Maccopy.app` somewhere other than `/Applications`, delete that old copy.
+2. If you keep a copy of `Maccopy.app` outside `/Applications`, delete it first. Otherwise the installer may update that copy instead.
+3. Download `Maccopy-2.0.0.pkg` (or the `.dmg`) from the release page and install it. Your history is kept.
 
 The build is ad-hoc signed, so macOS may ask for the Accessibility and Input Monitoring permissions again. From 2.0.0 on, updates are installed by Sparkle.
 
