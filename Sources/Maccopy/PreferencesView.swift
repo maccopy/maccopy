@@ -238,6 +238,8 @@ struct PreferencesView: View {
                 Text("General")
             }
 
+            ExcludedAppsSection(prefs: prefs)
+
             // MARK: Updates
             Section {
                 Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)

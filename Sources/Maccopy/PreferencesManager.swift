@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import MaccopyCore
 import SwiftUI
 
 struct KeyCombo: Codable, Equatable {
@@ -224,6 +225,38 @@ final class PreferencesManager: ObservableObject {
     }
     @Published var searchBarStyle: SearchBarStyle { didSet { save() } }
 
+    @Published var excludedAppBundleIdentifiers: [String] {
+        didSet {
+            let normalized = PasteboardCapturePolicy.normalizedBundleIdentifierList(excludedAppBundleIdentifiers)
+            guard normalized == excludedAppBundleIdentifiers else {
+                excludedAppBundleIdentifiers = normalized
+                return
+            }
+            save()
+        }
+    }
+
+    var capturePolicy: PasteboardCapturePolicy {
+        PasteboardCapturePolicy(excludedBundleIdentifiers: excludedAppBundleIdentifiers)
+    }
+
+    @discardableResult
+    func addExcludedApp(_ rawBundleIdentifier: String) -> Bool {
+        guard let bundleIdentifier = PasteboardCapturePolicy.normalizedBundleIdentifier(rawBundleIdentifier),
+            !excludedAppBundleIdentifiers.contains(where: { $0.caseInsensitiveCompare(bundleIdentifier) == .orderedSame })
+        else { return false }
+        excludedAppBundleIdentifiers.append(bundleIdentifier)
+        return true
+    }
+
+    func removeExcludedApp(_ bundleIdentifier: String) {
+        excludedAppBundleIdentifiers.removeAll { $0 == bundleIdentifier }
+    }
+
+    func restoreDefaultExcludedApps() {
+        excludedAppBundleIdentifiers = PasteboardCapturePolicy.defaultExcludedBundleIdentifiers
+    }
+
     private init() {
         if let data = defaults.data(forKey: "hotkey"),
             let combo = try? JSONDecoder().decode(KeyCombo.self, from: data)
@@ -303,6 +336,12 @@ final class PreferencesManager: ObservableObject {
         } else {
             searchBarStyle = .minimal
         }
+
+        if let stored = defaults.stringArray(forKey: "excludedAppBundleIdentifiers") {
+            excludedAppBundleIdentifiers = PasteboardCapturePolicy.normalizedBundleIdentifierList(stored)
+        } else {
+            excludedAppBundleIdentifiers = PasteboardCapturePolicy.defaultExcludedBundleIdentifiers
+        }
     }
 
     private func save() {
@@ -329,6 +368,7 @@ final class PreferencesManager: ObservableObject {
         defaults.set(popoverCornerRadius, forKey: "popoverCornerRadius")
         defaults.set(statusBarIconStyle.rawValue, forKey: "statusBarIconStyle")
         defaults.set(searchBarStyle.rawValue, forKey: "searchBarStyle")
+        defaults.set(excludedAppBundleIdentifiers, forKey: "excludedAppBundleIdentifiers")
     }
 
     func applyAppearance() {
